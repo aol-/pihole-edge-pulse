@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>sinkhole // YUUP.COM Live DNS Telemetry</title>
+  <meta name="description" content="Zero-knowledge live 24-hour Pi-hole v6 + Unbound recursive DNSSEC sinkhole telemetry — aggregate traffic timelines, cache efficiency, and node health without exposing domains or clients.">
+  <meta name="theme-color" content="#000104">
+  <meta name="color-scheme" content="dark">
+  <link rel="canonical" href="https://yuup.com/sinkhole/">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #000104;
+      --bg-glow: radial-gradient(ellipse at 50% -10%, rgba(0, 240, 255, 0.14), transparent 68%);
+      --card-bg: rgba(5, 10, 20, 0.78);
+      --surface-hud: rgba(5, 11, 22, 0.84);
+      --surface-titlebar: rgba(10, 20, 38, 0.82);
+      --surface-inset: rgba(3, 7, 15, 0.72);
+      --green: #00ff66;
+      --green-glow: rgba(0, 255, 102, 0.42);
+      --green-tint: rgba(0, 255, 102, 0.13);
+      --cyan: #00f0ff;
+      --cyan-glow: rgba(0, 240, 255, 0.45);
+      --cyan-tint: rgba(0, 240, 255, 0.12);
+      --amber: #ffb700;
+      --amber-glow: rgba(255, 183, 0, 0.36);
+      --coral: #ff5e73;
+      --coral-glow: rgba(255, 94, 115, 0.44);
+      --text: #e2f1ff;
+      --text-sub: #95b5d8;
+      --muted: #5879a2;
+      --border: rgba(65, 115, 200, 0.25);
+      --border-bright: rgba(0, 240, 255, 0.45);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html {
+      color-scheme: dark;
+      background-color: var(--bg);
+    }
+
+    body {
+      background-color: var(--bg);
+      background-image: var(--bg-glow);
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      padding: 36px 20px 64px;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      position: relative;
+    }
+
+    body.scanlines::after {
+      content: " ";
+      position: fixed;
+      inset: 0;
+      background:
+        linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.30) 50%),
+        linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 255, 255, 0.02));
+      background-size: 100% 3px, 4px 100%;
+      z-index: 999;
+      pointer-events: none;
+      opacity: 0.55;
+    }
+
+    .wrapper {
+      max-width: 1020px;
+      width: 100%;
+      position: relative;
+      z-index: 10;
+    }
+
+    /* HUD Header */
+    .hud-header {
+      border: 1px solid var(--border);
+      background: var(--surface-hud);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      padding: 11px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 20px;
+      border-radius: 5px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+    }
+
+    .hud-status {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .hud-indicator {
+      color: var(--green);
+      font-weight: 700;
+      text-shadow: 0 0 10px var(--green-glow);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+      animation: pulse 2.2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-hud {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.70rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+
+    .btn-hud:hover,
+    .btn-hud.active {
+      color: var(--cyan);
+      border-color: var(--cyan);
+      background: var(--cyan-tint);
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.22);
+    }
+
+    .btn-nav {
+      border-color: var(--border-bright);
+      color: var(--green);
+      background: var(--green-tint);
+    }
+
+    .btn-nav:hover {
+      color: #020906;
+      background: var(--green);
+      border-color: var(--green);
+      box-shadow: 0 0 18px var(--green-glow);
+    }
+
+    /* Terminal Panel */
+    .panel {
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-bottom: 18px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.58);
+    }
+
+    .titlebar {
+      background: var(--surface-titlebar);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.70rem;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .titlebar strong {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .panel-body {
+      padding: 18px 20px;
+    }
+
+    /* Hero Banner */
+    .hero-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 0 16px var(--cyan-glow);
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .tag-pill {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      background: var(--cyan-tint);
+      text-shadow: none;
+    }
+
+    .hero-sub {
+      font-size: 0.80rem;
+      color: var(--text-sub);
+      margin-top: 6px;
+      max-width: 700px;
+    }
+
+    .sync-meta {
+      text-align: right;
+      font-size: 0.70rem;
+      color: var(--muted);
+    }
+
+    .sync-meta .fresh {
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-card {
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 14px 16px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .kpi-card:hover {
+      border-color: var(--border-bright);
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.12);
+    }
+
+    .kpi-label {
+      font-size: 0.66rem;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .kpi-value {
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-value.v-green { color: var(--green); text-shadow: 0 0 12px var(--green-glow); }
+    .kpi-value.v-cyan { color: var(--cyan); text-shadow: 0 0 12px var(--cyan-glow); }
+    .kpi-value.v-coral { color: var(--coral); text-shadow: 0 0 12px var(--coral-glow); }
+    .kpi-value.v-amber { color: var(--amber); text-shadow: 0 0 12px var(--amber-glow); }
+
+    .kpi-sub {
+      font-size: 0.70rem;
+      color: var(--text-sub);
+      margin-top: 5px;
+    }
+
+    /* Interactive 24h Timeline Chart */
+    .chart-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .legend-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .legend-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.69rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .legend-btn.dim {
+      opacity: 0.36;
+      border-style: dashed;
+    }
+
+    .legend-btn:hover {
+      border-color: var(--border-bright);
+    }
+
+    .swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .chart-stage {
+      position: relative;
+      width: 100%;
+      height: 290px;
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      overflow: hidden;
+    }
+
+    #timeline-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+      touch-action: pan-y;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(3, 8, 18, 0.94);
+      border: 1px solid var(--border-bright);
+      border-radius: 5px;
+      padding: 8px 11px;
+      font-size: 0.69rem;
+      color: var(--text);
+      pointer-events: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72), 0 0 14px rgba(0, 240, 255, 0.18);
+      opacity: 0;
+      transform: translateY(3px);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+      z-index: 20;
+      min-width: 175px;
+    }
+
+    .chart-tooltip.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .tt-time {
+      color: var(--cyan);
+      font-weight: 700;
+      margin-bottom: 5px;
+      border-bottom: 1px dashed var(--border);
+      padding-bottom: 4px;
+    }
+
+    .tt-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      margin-top: 2px;
+    }
+
+    /* Two-column lower section */
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .split-grid .panel {
+      margin-bottom: 0;
+    }
+
+    /* Stacked Pipeline Bar */
+    .stack-bar {
+      height: 22px;
+      border-radius: 4px;
+      overflow: hidden;
+      display: flex;
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .stack-seg {
+      height: 100%;
+      transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .seg-cached { background: linear-gradient(90deg, rgba(0, 210, 255, 0.85), rgba(0, 240, 255, 0.95)); }
+    .seg-unbound { background: linear-gradient(90deg, rgba(0, 215, 95, 0.85), rgba(0, 255, 102, 0.95)); }
+    .seg-blocked { background: linear-gradient(90deg, rgba(255, 76, 102, 0.85), rgba(255, 107, 122, 0.95)); }
+
+    .meter-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .meter-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .meter-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      gap: 8px;
+    }
+
+    .meter-name {
+      color: var(--text);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .meter-val {
+      color: var(--text-sub);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meter-track {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--surface-inset);
+      border: 1px solid rgba(65, 115, 200, 0.18);
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Reply & Service Pills */
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .stat-pill {
+      font-size: 0.67rem;
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      color: var(--text-sub);
+    }
+
+    .stat-pill strong {
+      color: var(--text);
+    }
+
+    .svc-pill {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 3px;
+      border: 1px solid var(--green);
+      color: var(--green);
+      background: var(--green-tint);
+    }
+
+    .svc-pill.down {
+      border-color: var(--coral);
+      color: var(--coral);
+      background: rgba(255, 94, 115, 0.14);
+    }
+
+    /* Privacy Box & Footer */
+    .privacy-strip {
+      margin-top: 18px;
+      padding: 12px 16px;
+      border-radius: 5px;
+      border: 1px dashed var(--border-bright);
+      background: rgba(4, 12, 24, 0.68);
+      font-size: 0.72rem;
+      color: var(--text-sub);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .privacy-strip strong {
+      color: var(--cyan);
+    }
+
+    footer {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.70rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    footer a {
+      color: var(--cyan);
+      text-decoration: none;
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 820px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .split-grid { grid-template-columns: 1fr; }
+      .sync-meta { text-align: left; }
+    }
+
+    @media (max-width: 520px) {
+      body { padding: 20px 12px 44px; }
+      .kpi-grid { grid-template-columns: 1fr; }
+      .chart-stage { height: 240px; }
+      h1 { font-size: 1.32rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pulse-dot { animation: none; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
+  </style>
+  <script>
+    (function bootstrapYuupTheme() {
+      const KEY = 'yuup_theme';
+      function parseTheme(raw) {
+        if (!raw || typeof raw !== 'string') return null;
+        const p = raw.trim().split('.');
+        if (p.length !== 6) return null;
+        const n = p.map(Number);
+        if (n.some(v => !Number.isFinite(v))) return null;
+        const [fgHue, fgSat, fgLight, bgHue, bgSat, bgLight] = n;
+        if (fgHue < 0 || fgHue >= 360 || bgHue < 0 || bgHue >= 360) return null;
+        if (fgSat < 1 || fgSat > 100 || fgLight < 1 || fgLight > 100) return null;
+        if (bgSat < 0 || bgSat > 100 || bgLight < 0 || bgLight > 100) return null;
+        return { fgHue, fgSat, fgLight, bgHue, bgSat, bgLight };
+      }
+      function readCookie() {
+        try {
+          if (!document.cookie) return null;
+          const prefix = KEY + '=';
+          for (const part of document.cookie.split(';')) {
+            const item = part.trim();
+            if (item.startsWith(prefix)) return parseTheme(decodeURIComponent(item.slice(prefix.length)));
+          }
+        } catch (e) {}
+        return null;
+      }
+      function extractHash() {
+        try {
+          const raw = (location.hash || '').replace(/^#/, '');
+          if (!raw) return null;
+          let found = null;
+          const kept = [];
+          for (const seg of raw.split('&')) {
+            if (seg.startsWith(KEY + '=')) found = parseTheme(seg.slice(KEY.length + 1));
+            else if (seg) kept.push(seg);
+          }
+          if (found && window.history && history.replaceState) {
+            history.replaceState(history.state, '', location.pathname + location.search + (kept.length ? '#' + kept.join('&') : ''));
+          }
+          return found;
+        } catch (e) { return null; }
+      }
+      function hslToRgb(h, s, l) {
+        const sat = s / 100, lit = l / 100, a = sat * Math.min(lit, 1 - lit);
+        const f = (n) => {
+          const k = (n + h / 30) % 12;
+          return Math.round(255 * (lit - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+        };
+        return [f(0), f(8), f(4)];
+      }
+      const hex = (r, g, b) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+      const hashTheme = extractHash();
+      const t = hashTheme || readCookie();
+      if (!t) return;
+      const token = `${t.fgHue}.${t.fgSat}.${t.fgLight}.${t.bgHue}.${t.bgSat}.${t.bgLight}`;
+      window.__yuupThemeToken = token;
+      const [r, g, b] = hslToRgb(t.fgHue, t.fgSat, t.fgLight);
+      const [bgR, bgG, bgB] = hslToRgb(t.bgHue, t.bgSat, t.bgLight);
+      const [glowR, glowG, glowB] = hslToRgb((t.bgHue + 28) % 360, Math.min(95, t.bgSat + 25), Math.min(55, t.bgLight + 32));
+      const root = document.documentElement.style;
+      root.setProperty('--bg', hex(bgR, bgG, bgB));
+      root.setProperty('--bg-glow', `radial-gradient(ellipse at 50% -10%, rgba(${glowR}, ${glowG}, ${glowB}, 0.30), transparent 70%)`);
+      root.setProperty('--green', hex(r, g, b));
+      root.setProperty('--green-glow', `rgba(${r}, ${g}, ${b}, 0.42)`);
+      root.setProperty('--green-tint', `rgba(${r}, ${g}, ${b}, 0.14)`);
+    })();
+  </script>
+</head>
+<body class="scanlines">
+  <div class="wrapper">
+    <div class="hud-header">
+      <div class="hud-status">
+        <span class="hud-indicator"><span class="pulse-dot"></span> <span id="hud-state">SINKHOLE TELEMETRY LIVE</span></span>
+        <span>RESOLVER: PI-HOLE v6 + UNBOUND DNSSEC</span>
+        <span id="hud-source">SOURCE: CLOUDFLARE EDGE KV</span>
+      </div>
+      <div class="hud-actions">
+        <button type="button" id="refresh-btn" class="btn-hud">REFRESH</button>
+        <button type="button" id="scanline-btn" class="btn-hud active">SCANLINES: ON</button>
+        <a href="/" id="back-link" class="btn-hud btn-nav">&larr; YUUP.COM</a>
+      </div>
+    </div>
+
+    <!-- Summary & KPI Cards -->
+    <div class="panel">
+      <div class="titlebar">
+        <span><strong>DNS SINKHOLE // PUBLIC AGGREGATE FEED</strong></span>
+        <span id="node-pills">FTL · UNBOUND · LOG2RAM</span>
+      </div>
+      <div class="panel-body">
+        <div class="hero-row">
+          <div>
+            <h1>DNS SINKHOLE <span class="tag-pill">ZERO-KNOWLEDGE LIVE</span></h1>
+            <p class="hero-sub">
+              Real-time sanitized DNS telemetry pushed outbound every 5 minutes from a Raspberry Pi 4 running Pi-hole v6 and dual-stack Unbound recursive DNSSEC resolution.
+            </p>
+          </div>
+          <div class="sync-meta">
+            <div>SNAPSHOT: <span id="updated-age" class="fresh">LOADING...</span></div>
+            <div id="updated-utc">--</div>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label"><span>24H DNS QUERIES</span><span id="kpi-qps">-- q/s</span></div>
+            <div class="kpi-value v-cyan" id="kpi-total">--</div>
+            <div class="kpi-sub" id="kpi-unique">-- unique domains resolved</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>BLOCKED BY SINKHOLE</span><span id="kpi-pct-pill">--%</span></div>
+            <div class="kpi-value v-coral" id="kpi-blocked">--</div>
+            <div class="kpi-sub">Ads, trackers, telemetry &amp; C2 dropped</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>GRAVITY BLOCKLIST</span><span>ACTIVE</span></div>
+            <div class="kpi-value v-green" id="kpi-gravity">--</div>
+            <div class="kpi-sub" id="kpi-gravity-upd">Updated --</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>LOCAL CACHE EFFICIENCY</span><span>0 ms LAN</span></div>
+            <div class="kpi-value v-cyan" id="kpi-cache-pct">--%</div>
+            <div class="kpi-sub" id="kpi-cached">-- queries answered from RAM cache</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>UNBOUND RECURSIVE</span><span>ROOT / TLD</span></div>
+            <div class="kpi-value v-green" id="kpi-forwarded">--</div>
+            <div class="kpi-sub">0 queries sent to 3rd-party DNS providers</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>RPI4 NODE HEALTH</span><span id="kpi-clients">-- nodes</span></div>
+            <div class="kpi-value v-amber" id="kpi-temp">--&deg;C</div>
+            <div class="kpi-sub" id="kpi-health-sub">RAM --% &middot; /var/log --% &middot; Up --</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 24-Hour Interactive Timeline -->
+    <div class="panel">
+      <div class="titlebar">
+        <span><strong>24-HOUR QUERY TIMELINE</strong> (10-MINUTE INTERVALS)</span>
+        <span id="chart-peak">PEAK: -- / 10m</span>
+      </div>
+      <div class="panel-body">
+        <div class="chart-toolbar">
+          <div class="legend-group" role="group" aria-label="Toggle chart series">
+            <button type="button" class="legend-btn" data-series="cached">
+              <span class="swatch" style="background:#00f0ff;box-shadow:0 0 6px rgba(0,240,255,0.65);"></span> CACHED
+            </button>
+            <button type="button" class="legend-btn" data-series="forwarded">
+              <span class="swatch" style="background:#00ff66;box-shadow:0 0 6px rgba(0,255,102,0.65);"></span> UNBOUND RECURSIVE
+            </button>
+            <button type="button" class="legend-btn" data-series="blocked">
+              <span class="swatch" style="background:#ff5e73;box-shadow:0 0 6px rgba(255,94,115,0.65);"></span> SINKHOLE BLOCKED
+            </button>
+          </div>
+          <span style="font-size:0.68rem;color:var(--muted);">Hover or tap bars to inspect exact 10-min window</span>
+        </div>
+
+        <div class="chart-stage" id="chart-stage">
+          <canvas id="timeline-canvas" aria-label="24-hour DNS query and block rate timeline"></canvas>
+          <div class="chart-tooltip" id="chart-tooltip" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Breakdown Panels -->
+    <div class="split-grid">
+      <div class="panel">
+        <div class="titlebar">
+          <span><strong>RESOLUTION PIPELINE SPLIT</strong></span>
+          <span>LOCAL + RECURSIVE</span>
+        </div>
+        <div class="panel-body">
+          <div class="stack-bar" aria-label="Query resolution breakdown">
+            <div class="stack-seg seg-cached" id="seg-cached" style="width:0%"></div>
+            <div class="stack-seg seg-unbound" id="seg-unbound" style="width:0%"></div>
+            <div class="stack-seg seg-blocked" id="seg-blocked" style="width:0%"></div>
+          </div>
+
+          <div class="meter-list" id="pipeline-meters"></div>
+
+          <div class="pill-row" id="reply-pills"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="titlebar">
+          <span><strong>DNS RECORD TYPES (24H)</strong></span>
+          <span>DUAL-STACK IPv4 + IPv6</span>
+        </div>
+        <div class="panel-body">
+          <div class="meter-list" id="type-meters"></div>
+          <div class="pill-row" id="service-pills"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="privacy-strip">
+      <div><strong>ZERO-KNOWLEDGE PRIVACY SCHEMA:</strong> Only aggregate integers &amp; 10-minute counts leave the LAN via one-way outbound push. Zero domain names, client hostnames, MACs, or IP addresses are queried or stored.</div>
+      <div><a href="https://labs.yuup.com/" target="_blank" rel="noopener" style="color:var(--green);font-weight:700;text-decoration:none;">OPEN SOURCE ON LABS.YUUP.COM &nearr;</a></div>
+    </div>
+
+    <footer>
+      <div>SINKHOLE // YUUP.COM &bull; POWERED BY <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener">pihole-edge-pulse</a></div>
+      <div>CLOUDFLARE EDGE KV &bull; AUTO-REFRESH 60s</div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const API_URL = '/api/sinkhole';
+      const FALLBACK_URL = './telemetry.json';
+
+      if (window.__yuupThemeToken) {
+        const back = document.getElementById('back-link');
+        if (back) back.setAttribute('href', `/#yuup_theme=${window.__yuupThemeToken}`);
+      }
+
+      const scanBtn = document.getElementById('scanline-btn');
+      scanBtn.addEventListener('click', () => {
+        const on = document.body.classList.toggle('scanlines');
+        scanBtn.classList.toggle('active', on);
+        scanBtn.textContent = on ? 'SCANLINES: ON' : 'SCANLINES: OFF';
+      });
+
+      const fmtInt = (n) => Number(n || 0).toLocaleString('en-US');
+      const fmtPct = (n) => `${Number(n || 0).toFixed(1)}%`;
+
+      function fmtUptime(sec) {
+        sec = Math.max(0, Math.floor(Number(sec || 0)));
+        const d = Math.floor(sec / 86400);
+        const h = Math.floor((sec % 86400) / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        if (d > 0) return `${d}d ${h}h`;
+        if (h > 0) return `${h}h ${m}m`;
+        return `${m}m`;
+      }
+
+      function fmtAge(epochSec) {
+        const diff = Math.max(0, Math.floor(Date.now() / 1000 - Number(epochSec || 0)));
+        if (diff < 60) return `${diff}s ago`;
+        const m = Math.floor(diff / 60);
+        const s = diff % 60;
+        if (m < 60) return `${m}m ${s}s ago`;
+        const h = Math.floor(m / 60);
+        return `${h}h ${m % 60}m ago`;
+      }
+
+      let currentData = null;
+      let hoverIdx = -1;
+      const visibleSeries = { cached: true, forwarded: true, blocked: true };
+
+      document.querySelectorAll('.legend-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.series;
+          visibleSeries[key] = !visibleSeries[key];
+          btn.classList.toggle('dim', !visibleSeries[key]);
+          drawTimeline();
+        });
+      });
+
+      const canvas = document.getElementById('timeline-canvas');
+      const stage = document.getElementById('chart-stage');
+      const tooltip = document.getElementById('chart-tooltip');
+      const ctx = canvas.getContext('2d');
+      let chartGeom = { padL: 48, padR: 14, padT: 18, padB: 28, w: 600, h: 290, n: 0 };
+
+      function drawTimeline() {
+        if (!currentData || !Array.isArray(currentData.history)) return;
+        const hist = currentData.history;
+        const rect = stage.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const W = Math.max(260, Math.floor(rect.width));
+        const H = Math.max(180, Math.floor(rect.height));
+        if (canvas.width !== Math.floor(W * dpr) || canvas.height !== Math.floor(H * dpr)) {
+          canvas.width = Math.floor(W * dpr);
+          canvas.height = Math.floor(H * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+
+        const padL = 48, padR = 14, padT = 18, padB = 28;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        chartGeom = { padL, padR, padT, padB, w: W, h: H, n: hist.length };
+
+        if (!hist.length) return;
+
+        let maxVal = 10;
+        let peakTotal = 0;
+        for (const b of hist) {
+          peakTotal = Math.max(peakTotal, b.total || 0);
+          let v = 0;
+          if (visibleSeries.cached) v += b.cached || 0;
+          if (visibleSeries.forwarded) v += b.forwarded || 0;
+          if (visibleSeries.blocked) v += b.blocked || 0;
+          if (v > maxVal) maxVal = v;
+        }
+        // Nice round ceiling
+        const mag = Math.pow(10, Math.floor(Math.log10(maxVal)));
+        const niceMax = Math.ceil((maxVal * 1.12) / (mag / 2)) * (mag / 2);
+        document.getElementById('chart-peak').textContent = `PEAK: ${fmtInt(peakTotal)} / 10m`;
+
+        // Horizontal gridlines & Y ticks
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        const yTicks = 4;
+        for (let i = 0; i <= yTicks; i++) {
+          const frac = i / yTicks;
+          const y = padT + plotH * (1 - frac);
+          const val = Math.round(niceMax * frac);
+          ctx.strokeStyle = i === 0 ? 'rgba(95, 145, 220, 0.34)' : 'rgba(65, 115, 200, 0.14)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padL, Math.round(y) + 0.5);
+          ctx.lineTo(W - padR, Math.round(y) + 0.5);
+          ctx.stroke();
+
+          ctx.fillStyle = '#6889b2';
+          const label = val >= 1000 ? `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k` : String(val);
+          ctx.fillText(label, padL - 7, y);
+        }
+
+        // Bars
+        const step = plotW / hist.length;
+        const barW = Math.max(1.5, step - (step > 4 ? 1.2 : 0.4));
+
+        for (let i = 0; i < hist.length; i++) {
+          const b = hist[i];
+          const x = padL + i * step + (step - barW) * 0.5;
+          let yBase = padT + plotH;
+          const isHover = i === hoverIdx;
+
+          if (isHover) {
+            ctx.fillStyle = 'rgba(0, 240, 255, 0.08)';
+            ctx.fillRect(padL + i * step, padT, step, plotH);
+          }
+
+          const segs = [
+            { on: visibleSeries.cached, val: b.cached || 0, fill: isHover ? '#5ceeff' : 'rgba(0, 240, 255, 0.78)' },
+            { on: visibleSeries.forwarded, val: b.forwarded || 0, fill: isHover ? '#5cff99' : 'rgba(0, 255, 102, 0.86)' },
+            { on: visibleSeries.blocked, val: b.blocked || 0, fill: isHover ? '#ff8796' : 'rgba(255, 94, 115, 0.88)' },
+          ];
+
+          for (const s of segs) {
+            if (!s.on || s.val <= 0) continue;
+            const h = Math.max(1, (s.val / niceMax) * plotH);
+            yBase -= h;
+            ctx.fillStyle = s.fill;
+            ctx.fillRect(x, yBase, barW, h);
+          }
+        }
+
+        // X-axis time ticks (~6 labels)
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#6889b2';
+        const tickCount = W < 500 ? 4 : 6;
+        for (let k = 0; k < tickCount; k++) {
+          const idx = Math.min(hist.length - 1, Math.round((k / (tickCount - 1)) * (hist.length - 1)));
+          const dt = new Date(hist[idx].t * 1000);
+          const lbl = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+          const x = padL + (idx + 0.5) * step;
+          ctx.fillText(lbl, Math.min(W - padR - 18, Math.max(padL + 18, x)), padT + plotH + 8);
+        }
+      }
+
+      function updateHover(clientX) {
+        if (!currentData || !currentData.history || !currentData.history.length) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const { padL, padR, n } = chartGeom;
+        const plotW = rect.width - padL - padR;
+        if (x < padL || x > rect.width - padR) {
+          hoverIdx = -1;
+          tooltip.classList.remove('visible');
+          drawTimeline();
+          return;
+        }
+        const idx = Math.max(0, Math.min(n - 1, Math.floor(((x - padL) / plotW) * n)));
+        hoverIdx = idx;
+        drawTimeline();
+
+        const b = currentData.history[idx];
+        const t0 = new Date(b.t * 1000);
+        const t1 = new Date((b.t + 600) * 1000);
+        const fmtT = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+        const pct = b.total > 0 ? ((b.blocked / b.total) * 100).toFixed(1) : '0.0';
+
+        tooltip.innerHTML =
+          `<div class="tt-time">${fmtT(t0)} &ndash; ${fmtT(t1)}</div>` +
+          `<div class="tt-row"><span>Total</span><strong>${fmtInt(b.total)}</strong></div>` +
+          `<div class="tt-row"><span style="color:#ff5e73;">Blocked</span><strong>${fmtInt(b.blocked)} (${pct}%)</strong></div>` +
+          `<div class="tt-row"><span style="color:#00f0ff;">Cached</span><strong>${fmtInt(b.cached)}</strong></div>` +
+          `<div class="tt-row"><span style="color:#00ff66;">Unbound</span><strong>${fmtInt(b.forwarded)}</strong></div>`;
+
+        const ttW = tooltip.offsetWidth || 185;
+        const left = Math.max(padL + 4, Math.min(rect.width - ttW - 10, x + 14 > rect.width - ttW - 10 ? x - ttW - 14 : x + 14));
+        tooltip.style.left = `${left}px`;
+        tooltip.classList.add('visible');
+      }
+
+      canvas.addEventListener('mousemove', (e) => updateHover(e.clientX));
+      canvas.addEventListener('mouseleave', () => {
+        hoverIdx = -1;
+        tooltip.classList.remove('visible');
+        drawTimeline();
+      });
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches[0]) updateHover(e.touches[0].clientX);
+      }, { passive: true });
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches[0]) updateHover(e.touches[0].clientX);
+      }, { passive: true });
+
+      if (window.ResizeObserver) {
+        new ResizeObserver(() => drawTimeline()).observe(stage);
+      } else {
+        window.addEventListener('resize', drawTimeline);
+      }
+
+      function renderMeters(containerId, rows) {
+        const el = document.getElementById(containerId);
+        el.innerHTML = rows.map((r) => `
+          <div class="meter-item">
+            <div class="meter-head">
+              <span class="meter-name"><span class="swatch" style="background:${r.color};"></span>${r.label}</span>
+              <span class="meter-val">${fmtInt(r.count)} (${r.pct.toFixed(1)}%)</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill" style="width:${Math.min(100, Math.max(0, r.pct))}%;background:${r.color};"></div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function render(data, sourceLabel) {
+        currentData = data;
+        const s = data.summary || {};
+        const n = data.node || {};
+        const t = data.types || {};
+        const rp = data.replies || {};
+
+        document.getElementById('hud-source').textContent = `SOURCE: ${sourceLabel}`;
+        document.getElementById('updated-age').textContent = fmtAge(data.generated_at);
+        document.getElementById('updated-utc').textContent =
+          new Date((data.generated_at || 0) * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+        document.getElementById('kpi-total').textContent = fmtInt(s.total);
+        document.getElementById('kpi-qps').textContent = `${Number(s.frequency || 0).toFixed(2)} q/s`;
+        document.getElementById('kpi-unique').textContent = `${fmtInt(s.unique_domains)} unique domains queried`;
+
+        document.getElementById('kpi-blocked').textContent = fmtInt(s.blocked);
+        document.getElementById('kpi-pct-pill').textContent = fmtPct(s.percent_blocked);
+
+        document.getElementById('kpi-gravity').textContent = fmtInt(s.domains_being_blocked);
+        if (s.gravity_last_update) {
+          const gd = new Date(s.gravity_last_update * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+          document.getElementById('kpi-gravity-upd').textContent = `Gravity synced ${gd}`;
+        }
+
+        const nonBlocked = Math.max(1, (s.total || 0) - (s.blocked || 0));
+        const cacheEff = Math.min(100, ((s.cached || 0) / nonBlocked) * 100);
+        document.getElementById('kpi-cache-pct').textContent = fmtPct(cacheEff);
+        document.getElementById('kpi-cached').textContent = `${fmtInt(s.cached)} answered directly from cache`;
+
+        document.getElementById('kpi-forwarded').textContent = fmtInt(s.forwarded);
+
+        document.getElementById('kpi-clients').textContent = `${fmtInt(s.active_clients)} nodes`;
+        document.getElementById('kpi-temp').textContent = `${Number(n.cpu_temp_c || 0).toFixed(1)}°C`;
+        document.getElementById('kpi-health-sub').textContent =
+          `RAM ${Number(n.mem_used_pct || 0).toFixed(0)}% · /var/log ${Number(n.log_used_pct || 0).toFixed(0)}% · Up ${fmtUptime(n.uptime_sec)}`;
+
+        // Pipeline stacked bar
+        const denom = Math.max(1, (s.cached || 0) + (s.forwarded || 0) + (s.blocked || 0));
+        const pCached = ((s.cached || 0) / denom) * 100;
+        const pUnbound = ((s.forwarded || 0) / denom) * 100;
+        const pBlocked = ((s.blocked || 0) / denom) * 100;
+        document.getElementById('seg-cached').style.width = `${pCached.toFixed(2)}%`;
+        document.getElementById('seg-unbound').style.width = `${pUnbound.toFixed(2)}%`;
+        document.getElementById('seg-blocked').style.width = `${pBlocked.toFixed(2)}%`;
+
+        renderMeters('pipeline-meters', [
+          { label: 'Local Cache (RAM / Stale)', count: s.cached || 0, pct: pCached, color: '#00f0ff' },
+          { label: 'Unbound Recursive (Root/TLD)', count: s.forwarded || 0, pct: pUnbound, color: '#00ff66' },
+          { label: 'Gravity Sinkhole Blocked', count: s.blocked || 0, pct: pBlocked, color: '#ff5e73' },
+        ]);
+
+        const replyList = [
+          ['IP', rp.IP],
+          ['CNAME', rp.CNAME],
+          ['NODATA', rp.NODATA],
+          ['NXDOMAIN', rp.NXDOMAIN],
+          ['SERVFAIL', rp.SERVFAIL],
+        ];
+        document.getElementById('reply-pills').innerHTML =
+          replyList.map(([k, v]) => `<span class="stat-pill">${k}: <strong>${fmtInt(v)}</strong></span>`).join('') +
+          `<span class="stat-pill">LAN NODES: <strong>${fmtInt(s.active_clients)}</strong></span>`;
+
+        // Query Record Types
+        const typeTotal = Math.max(1, (t.A || 0) + (t.AAAA || 0) + (t.HTTPS || 0) + (t.SVCB || 0) + (t.PTR || 0) + (t.OTHER || 0));
+        renderMeters('type-meters', [
+          { label: 'A (IPv4 Address)', count: t.A || 0, pct: ((t.A || 0) / typeTotal) * 100, color: '#00f0ff' },
+          { label: 'AAAA (IPv6 Address)', count: t.AAAA || 0, pct: ((t.AAAA || 0) / typeTotal) * 100, color: '#00ff66' },
+          { label: 'HTTPS / SVCB', count: (t.HTTPS || 0) + (t.SVCB || 0), pct: (((t.HTTPS || 0) + (t.SVCB || 0)) / typeTotal) * 100, color: '#ffb700' },
+          { label: 'PTR (Reverse LAN)', count: t.PTR || 0, pct: ((t.PTR || 0) / typeTotal) * 100, color: '#a78bfa' },
+          { label: 'Other (SRV/SOA/TXT)', count: t.OTHER || 0, pct: ((t.OTHER || 0) / typeTotal) * 100, color: '#64748b' },
+        ]);
+
+        const svcs = [
+          ['PIHOLE-FTL', n.ftl_up],
+          ['UNBOUND DNSSEC', n.unbound_up],
+          ['LOG2RAM', n.log2ram_up],
+        ];
+        document.getElementById('service-pills').innerHTML = svcs
+          .map(([label, up]) => `<span class="svc-pill${up ? '' : ' down'}">${up ? '●' : '×'} ${label}: ${up ? 'UP' : 'DOWN'}</span>`)
+          .join('');
+        document.getElementById('node-pills').textContent =
+          `FTL ${n.ftl_up ? 'UP' : 'DOWN'} · UNBOUND ${n.unbound_up ? 'UP' : 'DOWN'} · LOG2RAM ${n.log2ram_up ? 'UP' : 'DOWN'}`;
+
+        drawTimeline();
+      }
+
+      async function loadTelemetry() {
+        const btn = document.getElementById('refresh-btn');
+        btn.textContent = 'SYNCING...';
+        try {
+          const r = await fetch(`${API_URL}?t=${Date.now()}`, { cache: 'no-store' });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const data = await r.json();
+          render(data, 'CLOUDFLARE EDGE KV');
+        } catch (err) {
+          try {
+            const fb = await fetch(`${FALLBACK_URL}?t=${Date.now()}`, { cache: 'no-store' });
+            if (fb.ok) {
+              const data = await fb.json();
+              render(data, 'STATIC SNAPSHOT FALLBACK');
+            }
+          } catch (_) {}
+        } finally {
+          btn.textContent = 'REFRESH';
+        }
+      }
+
+      document.getElementById('refresh-btn').addEventListener('click', loadTelemetry);
+      loadTelemetry();
+      setInterval(loadTelemetry, 60000);
+      setInterval(() => {
+        if (currentData && currentData.generated_at) {
+          document.getElementById('updated-age').textContent = fmtAge(currentData.generated_at);
+        }
+      }, 15000);
+    })();
+  </script>
+</body>
+</html>

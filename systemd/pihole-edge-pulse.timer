@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Pi-hole Edge Pulse every 5 minutes
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=5min
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

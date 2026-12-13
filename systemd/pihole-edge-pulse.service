@@ -1,0 +1,15 @@
+[Unit]
+Description=Pi-hole Edge Pulse — push sanitized numeric aggregate telemetry
+After=network-online.target pihole-FTL.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/pihole/edge-pulse.env
+ExecStart=/usr/local/bin/pihole-edge-pulse
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StandardOutput=journal
+StandardError=journal

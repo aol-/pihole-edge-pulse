@@ -1,0 +1,13 @@
+name = "pihole-edge-pulse"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Optional: bind to a custom route on your zone:
+# routes = [
+#   { pattern = "example.com/api/sinkhole", zone_name = "example.com" }
+# ]
+
+[[kv_namespaces]]
+binding = "YUUP_SINKHOLE_KV"
+id = "<YOUR_KV_NAMESPACE_ID>"
