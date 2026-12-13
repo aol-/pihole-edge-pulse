@@ -1,1156 +1,2424 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-pihole-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>sinkhole // YUUP.COM Live DNS Telemetry</title>
-  <meta name="description" content="Zero-knowledge live 24-hour Pi-hole v6 + Unbound recursive DNSSEC sinkhole telemetry — aggregate traffic timelines, cache efficiency, and node health without exposing domains or clients.">
-  <meta name="theme-color" content="#000104">
-  <meta name="color-scheme" content="dark">
+  <title>Pi-hole - pi.hole (Public Telemetry Mirror)</title>
+  <meta name="description" content="Public zero-knowledge Pi-hole v6 + Unbound recursive DNSSEC dashboard mirror on yuup.com — live 24-hour query graphs, anonymized client activity, query types, and upstream servers.">
+  <meta name="theme-color" content="#272c30">
   <link rel="canonical" href="https://yuup.com/sinkhole/">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 130'%3E%3Cpath fill='%2325d428' d='M37.4 40.1C21.2 38.4 4.8 26.2 3.6.2c25.2 0 38.6 14.9 39.9 38.5C48.3 10.4 70.6 13.7 70.6 13.7c1.1 16.1-12.1 25.8-27.1 26.6'/%3E%3Ccircle cx='45' cy='85' r='40' fill='%23f60d1a'/%3E%3Ccircle cx='45' cy='85' r='16' fill='%2396060c'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <script>
+    (function applySavedTheme() {
+      try {
+        const saved = localStorage.getItem('pihole_mirror_theme');
+        if (saved === 'light' || saved === 'dark') {
+          document.documentElement.setAttribute('data-pihole-theme', saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <style>
-    :root {
-      --bg: #000104;
-      --bg-glow: radial-gradient(ellipse at 50% -10%, rgba(0, 240, 255, 0.14), transparent 68%);
-      --card-bg: rgba(5, 10, 20, 0.78);
-      --surface-hud: rgba(5, 11, 22, 0.84);
-      --surface-titlebar: rgba(10, 20, 38, 0.82);
-      --surface-inset: rgba(3, 7, 15, 0.72);
-      --green: #00ff66;
-      --green-glow: rgba(0, 255, 102, 0.42);
-      --green-tint: rgba(0, 255, 102, 0.13);
-      --cyan: #00f0ff;
-      --cyan-glow: rgba(0, 240, 255, 0.45);
-      --cyan-tint: rgba(0, 240, 255, 0.12);
-      --amber: #ffb700;
-      --amber-glow: rgba(255, 183, 0, 0.36);
-      --coral: #ff5e73;
-      --coral-glow: rgba(255, 94, 115, 0.44);
-      --text: #e2f1ff;
-      --text-sub: #95b5d8;
-      --muted: #5879a2;
-      --border: rgba(65, 115, 200, 0.25);
-      --border-bright: rgba(0, 240, 255, 0.45);
+    /* ========================================================================
+       Pi-hole v6 AdminLTE Authentic Skin Tokens (Midnight Dark & Starlight Light)
+       ======================================================================== */
+    :root,
+    html[data-pihole-theme="dark"] {
+      color-scheme: dark;
+      --content-bg: #353c42;
+      --surface-bg: #272c30;
+      --sidebar-bg: #272c30;
+      --sidebar-header-bg: #1e2225;
+      --sidebar-header-text: #8e989d;
+      --sidebar-hover-bg: #22272a;
+      --sidebar-link: #bec5cb;
+      --sidebar-link-active: #ffffff;
+      --navbar-bg: #272c30;
+      --navbar-logo-bg: #272c30;
+      --navbar-logo-hover: #22272a;
+      --navbar-text: #bec5cb;
+      --navbar-text-hover: #f6f6f6;
+      --navbar-border: #1e2225;
+      --text: #bec5cb;
+      --text-strong: #e1e6ea;
+      --text-muted: #8e989d;
+      --link: #5faee3;
+      --link-hover: #82c4f0;
+      --box-bg: #272c30;
+      --box-border: #696969;
+      --box-top-border: #696969;
+      --box-divider: #353c42;
+      --table-odd: #2a2f34;
+      --table-hover: #1e2226;
+      --table-border: #353c42;
+      --progress-bg: #333333;
+      --btn-default-bg: #3e464c;
+      --btn-default-border: #353c42;
+      --btn-default-text: #bec5cb;
+      --code-bg: #353c42;
+      --code-text: #bec5cb;
+      --dropdown-bg: #22282d;
+      --dropdown-header-bg: #1e2225;
+      --dropdown-body-bg: #2a3036;
+      --callout-bg: #272c30;
+      --callout-border: #007997;
+
+      /* Pi-hole Midnight Small-Box Colors (default-dark.css) */
+      --box-aqua: #007997;
+      --box-red: #913225;
+      --box-yellow: #b1720c;
+      --box-green: #005c32;
+
+      /* Pi-hole Midnight Stacked Bar Colors (default-dark.css) */
+      --allowed-color: #12b660;
+      --blocked-color: #822d21;
+      --cached-color: #44649c;
+      --other-color: #969798;
+
+      --graphs-grid: rgba(255, 255, 255, 0.16);
+      --graphs-ticks: #b8c7ce;
+      --status-green: #5ca314;
+      --status-red: #bd2c19;
+      --status-orange: #b1720c;
+      --accent-blue: #3c8dbc;
+      --tooltip-bg: rgba(16, 19, 22, 0.94);
+      --tooltip-border: rgba(255, 255, 255, 0.14);
+    }
+
+    html[data-pihole-theme="light"] {
+      color-scheme: light;
+      --content-bg: #ecf0f5;
+      --surface-bg: #ffffff;
+      --sidebar-bg: #222d32;
+      --sidebar-header-bg: #1a2226;
+      --sidebar-header-text: #808a90;
+      --sidebar-hover-bg: #1e282c;
+      --sidebar-link: #b8c7ce;
+      --sidebar-link-active: #ffffff;
+      --navbar-bg: #3c8dbc;
+      --navbar-logo-bg: #367fa9;
+      --navbar-logo-hover: #357ca5;
+      --navbar-text: #ffffff;
+      --navbar-text-hover: #f6f6f6;
+      --navbar-border: rgba(0, 0, 0, 0.08);
+      --text: #333333;
+      --text-strong: #1e2429;
+      --text-muted: #6c7781;
+      --link: #3c8dbc;
+      --link-hover: #2d6f97;
+      --box-bg: #ffffff;
+      --box-border: #dfe4ea;
+      --box-top-border: #d2d6de;
+      --box-divider: #f4f4f4;
+      --table-odd: #f9f9f9;
+      --table-hover: #f1f5f9;
+      --table-border: #e5e9ef;
+      --progress-bg: #eeeeee;
+      --btn-default-bg: #f4f4f4;
+      --btn-default-border: #dddddd;
+      --btn-default-text: #444444;
+      --code-bg: rgba(0, 0, 0, 0.18);
+      --code-text: #ffffff;
+      --dropdown-bg: #ffffff;
+      --dropdown-header-bg: #3c8dbc;
+      --dropdown-body-bg: #e4e8f0;
+      --callout-bg: #ffffff;
+      --callout-border: #00c0ef;
+
+      /* Pi-hole Starlight Small-Box Colors (AdminLTE default-light) */
+      --box-aqua: #00c0ef;
+      --box-red: #dd4b39;
+      --box-yellow: #f39c12;
+      --box-green: #00a65a;
+
+      /* Pi-hole Starlight Stacked Bar Colors (pi-hole.css) */
+      --allowed-color: #00a65a;
+      --blocked-color: #b00000;
+      --cached-color: #99bbee;
+      --other-color: #908878;
+
+      --graphs-grid: rgba(0, 0, 0, 0.10);
+      --graphs-ticks: #333333;
+      --status-green: #7fff00;
+      --status-red: #dd4b39;
+      --status-orange: #f39c12;
+      --accent-blue: #3c8dbc;
+      --tooltip-bg: rgba(24, 28, 32, 0.92);
+      --tooltip-border: rgba(255, 255, 255, 0.15);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    html {
-      color-scheme: dark;
-      background-color: var(--bg);
-    }
-
-    body {
-      background-color: var(--bg);
-      background-image: var(--bg-glow);
+    html, body {
+      min-height: 100%;
+      background-color: var(--content-bg);
       color: var(--text);
-      font-family: 'JetBrains Mono', monospace;
-      padding: 36px 20px 64px;
-      line-height: 1.5;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      min-height: 100vh;
-      position: relative;
+      font-family: 'Source Sans 3', 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.42857143;
+      -webkit-font-smoothing: antialiased;
     }
 
-    body.scanlines::after {
-      content: " ";
-      position: fixed;
-      inset: 0;
-      background:
-        linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.30) 50%),
-        linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 255, 255, 0.02));
-      background-size: 100% 3px, 4px 100%;
-      z-index: 999;
-      pointer-events: none;
-      opacity: 0.55;
-    }
-
-    .wrapper {
-      max-width: 1020px;
-      width: 100%;
-      position: relative;
-      z-index: 10;
-    }
-
-    /* HUD Header */
-    .hud-header {
-      border: 1px solid var(--border);
-      background: var(--surface-hud);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      padding: 11px 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      font-size: 0.72rem;
-      color: var(--muted);
-      margin-bottom: 20px;
-      border-radius: 5px;
-      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
-    }
-
-    .hud-status {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-    }
-
-    .hud-indicator {
-      color: var(--green);
-      font-weight: 700;
-      text-shadow: 0 0 10px var(--green-glow);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .pulse-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--green);
-      box-shadow: 0 0 10px var(--green);
-      animation: pulse 2.2s ease-in-out infinite;
-      flex-shrink: 0;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.82); }
-    }
-
-    .hud-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .btn-hud {
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--text-sub);
-      font-family: inherit;
-      font-size: 0.70rem;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 4px;
-      cursor: pointer;
-      text-decoration: none;
-      transition: all 0.2s ease;
-    }
-
-    .btn-hud:hover,
-    .btn-hud.active {
-      color: var(--cyan);
-      border-color: var(--cyan);
-      background: var(--cyan-tint);
-      box-shadow: 0 0 14px rgba(0, 240, 255, 0.22);
-    }
-
-    .btn-nav {
-      border-color: var(--border-bright);
-      color: var(--green);
-      background: var(--green-tint);
-    }
-
-    .btn-nav:hover {
-      color: #020906;
-      background: var(--green);
-      border-color: var(--green);
-      box-shadow: 0 0 18px var(--green-glow);
-    }
-
-    /* Terminal Panel */
-    .panel {
-      border: 1px solid var(--border);
-      background: var(--card-bg);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-radius: 6px;
-      overflow: hidden;
-      margin-bottom: 18px;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.58);
-    }
-
-    .titlebar {
-      background: var(--surface-titlebar);
-      border-bottom: 1px solid var(--border);
-      padding: 8px 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      font-size: 0.70rem;
-      color: var(--muted);
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-    }
-
-    .titlebar strong {
-      color: var(--text);
-      font-weight: 700;
-    }
-
-    .panel-body {
-      padding: 18px 20px;
-    }
-
-    /* Hero Banner */
-    .hero-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      flex-wrap: wrap;
-      gap: 14px;
-      margin-bottom: 16px;
-    }
-
-    h1 {
-      font-size: 1.65rem;
-      font-weight: 800;
-      color: #fff;
-      text-shadow: 0 0 16px var(--cyan-glow);
-      letter-spacing: -0.02em;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .tag-pill {
-      font-size: 0.65rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      padding: 3px 8px;
-      border-radius: 4px;
-      border: 1px solid var(--cyan);
-      color: var(--cyan);
-      background: var(--cyan-tint);
-      text-shadow: none;
-    }
-
-    .hero-sub {
-      font-size: 0.80rem;
-      color: var(--text-sub);
-      margin-top: 6px;
-      max-width: 700px;
-    }
-
-    .sync-meta {
-      text-align: right;
-      font-size: 0.70rem;
-      color: var(--muted);
-    }
-
-    .sync-meta .fresh {
-      color: var(--green);
-      font-weight: 700;
-    }
-
-    /* KPI Grid */
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .kpi-card {
-      background: var(--surface-inset);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 14px 16px;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .kpi-card:hover {
-      border-color: var(--border-bright);
-      box-shadow: 0 0 18px rgba(0, 240, 255, 0.12);
-    }
-
-    .kpi-label {
-      font-size: 0.66rem;
-      color: var(--muted);
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      margin-bottom: 6px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .kpi-value {
-      font-size: 1.55rem;
-      font-weight: 800;
-      color: #fff;
-      line-height: 1.15;
-      letter-spacing: -0.02em;
-    }
-
-    .kpi-value.v-green { color: var(--green); text-shadow: 0 0 12px var(--green-glow); }
-    .kpi-value.v-cyan { color: var(--cyan); text-shadow: 0 0 12px var(--cyan-glow); }
-    .kpi-value.v-coral { color: var(--coral); text-shadow: 0 0 12px var(--coral-glow); }
-    .kpi-value.v-amber { color: var(--amber); text-shadow: 0 0 12px var(--amber-glow); }
-
-    .kpi-sub {
-      font-size: 0.70rem;
-      color: var(--text-sub);
-      margin-top: 5px;
-    }
-
-    /* Interactive 24h Timeline Chart */
-    .chart-toolbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .legend-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .legend-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: var(--surface-inset);
-      border: 1px solid var(--border);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 0.69rem;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: all 0.18s ease;
-    }
-
-    .legend-btn.dim {
-      opacity: 0.36;
-      border-style: dashed;
-    }
-
-    .legend-btn:hover {
-      border-color: var(--border-bright);
-    }
-
-    .swatch {
-      width: 9px;
-      height: 9px;
-      border-radius: 2px;
-      display: inline-block;
-    }
-
-    .chart-stage {
-      position: relative;
-      width: 100%;
-      height: 290px;
-      background: var(--surface-inset);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      overflow: hidden;
-    }
-
-    #timeline-canvas {
-      width: 100%;
-      height: 100%;
-      display: block;
-      cursor: crosshair;
-      touch-action: pan-y;
-    }
-
-    .chart-tooltip {
-      position: absolute;
-      top: 10px;
-      left: 10px;
-      background: rgba(3, 8, 18, 0.94);
-      border: 1px solid var(--border-bright);
-      border-radius: 5px;
-      padding: 8px 11px;
-      font-size: 0.69rem;
-      color: var(--text);
-      pointer-events: none;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72), 0 0 14px rgba(0, 240, 255, 0.18);
-      opacity: 0;
-      transform: translateY(3px);
-      transition: opacity 0.12s ease, transform 0.12s ease;
-      z-index: 20;
-      min-width: 175px;
-    }
-
-    .chart-tooltip.visible {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    .tt-time {
-      color: var(--cyan);
-      font-weight: 700;
-      margin-bottom: 5px;
-      border-bottom: 1px dashed var(--border);
-      padding-bottom: 4px;
-    }
-
-    .tt-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 14px;
-      margin-top: 2px;
-    }
-
-    /* Two-column lower section */
-    .split-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 18px;
-    }
-
-    .split-grid .panel {
-      margin-bottom: 0;
-    }
-
-    /* Stacked Pipeline Bar */
-    .stack-bar {
-      height: 22px;
-      border-radius: 4px;
-      overflow: hidden;
-      display: flex;
-      background: var(--surface-inset);
-      border: 1px solid var(--border);
-      margin-bottom: 14px;
-    }
-
-    .stack-seg {
-      height: 100%;
-      transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .seg-cached { background: linear-gradient(90deg, rgba(0, 210, 255, 0.85), rgba(0, 240, 255, 0.95)); }
-    .seg-unbound { background: linear-gradient(90deg, rgba(0, 215, 95, 0.85), rgba(0, 255, 102, 0.95)); }
-    .seg-blocked { background: linear-gradient(90deg, rgba(255, 76, 102, 0.85), rgba(255, 107, 122, 0.95)); }
-
-    .meter-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .meter-item {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .meter-head {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.72rem;
-      gap: 8px;
-    }
-
-    .meter-name {
-      color: var(--text);
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-    }
-
-    .meter-val {
-      color: var(--text-sub);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .meter-track {
-      height: 7px;
-      border-radius: 999px;
-      background: var(--surface-inset);
-      border: 1px solid rgba(65, 115, 200, 0.18);
-      overflow: hidden;
-    }
-
-    .meter-fill {
-      height: 100%;
-      border-radius: 999px;
-      transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    /* Reply & Service Pills */
-    .pill-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-      margin-top: 14px;
-      padding-top: 12px;
-      border-top: 1px dashed var(--border);
-    }
-
-    .stat-pill {
-      font-size: 0.67rem;
-      padding: 4px 8px;
-      border-radius: 4px;
-      background: var(--surface-inset);
-      border: 1px solid var(--border);
-      color: var(--text-sub);
-    }
-
-    .stat-pill strong {
-      color: var(--text);
-    }
-
-    .svc-pill {
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 3px;
-      border: 1px solid var(--green);
-      color: var(--green);
-      background: var(--green-tint);
-    }
-
-    .svc-pill.down {
-      border-color: var(--coral);
-      color: var(--coral);
-      background: rgba(255, 94, 115, 0.14);
-    }
-
-    /* Privacy Box & Footer */
-    .privacy-strip {
-      margin-top: 18px;
-      padding: 12px 16px;
-      border-radius: 5px;
-      border: 1px dashed var(--border-bright);
-      background: rgba(4, 12, 24, 0.68);
-      font-size: 0.72rem;
-      color: var(--text-sub);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    .privacy-strip strong {
-      color: var(--cyan);
-    }
-
-    footer {
-      margin-top: 22px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
-      font-size: 0.70rem;
-      color: var(--muted);
-      display: flex;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    footer a {
-      color: var(--cyan);
+    a {
+      color: var(--link);
       text-decoration: none;
     }
-
-    footer a:hover {
+    a:hover {
+      color: var(--link-hover);
       text-decoration: underline;
     }
 
-    @media (max-width: 820px) {
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .split-grid { grid-template-columns: 1fr; }
-      .sync-meta { text-align: left; }
+    .wrapper {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      background-color: var(--sidebar-bg);
     }
 
-    @media (max-width: 520px) {
-      body { padding: 20px 12px 44px; }
-      .kpi-grid { grid-template-columns: 1fr; }
-      .chart-stage { height: 240px; }
-      h1 { font-size: 1.32rem; }
+    /* ========================================================================
+       Top Header Bar (.main-header)
+       ======================================================================== */
+    .main-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 50px;
+      z-index: 1030;
+      display: flex;
+      align-items: stretch;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
     }
 
-    @media (prefers-reduced-motion: reduce) {
-      .pulse-dot { animation: none; }
-      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    .main-header .logo {
+      width: 230px;
+      height: 50px;
+      line-height: 50px;
+      text-align: center;
+      font-size: 20px;
+      font-weight: 300;
+      background-color: var(--navbar-logo-bg);
+      color: #ffffff;
+      border-right: 1px solid var(--navbar-border);
+      flex-shrink: 0;
+      overflow: hidden;
+      transition: width 0.25s ease-in-out, background-color 0.2s ease;
+      text-decoration: none;
+    }
+    .main-header .logo:hover {
+      background-color: var(--navbar-logo-hover);
+      text-decoration: none;
+    }
+    .main-header .logo strong {
+      font-weight: 700;
+    }
+    .main-header .logo .logo-mini {
+      display: none;
+    }
+    body.sidebar-collapse .main-header .logo {
+      width: 50px;
+    }
+    body.sidebar-collapse .main-header .logo .logo-lg {
+      display: none;
+    }
+    body.sidebar-collapse .main-header .logo .logo-mini {
+      display: block;
+    }
+
+    .main-header .navbar {
+      flex: 1;
+      min-width: 0;
+      height: 50px;
+      background-color: var(--navbar-bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px 0 0;
+    }
+
+    .sidebar-toggle-btn {
+      width: 46px;
+      height: 50px;
+      border: 0;
+      background: transparent;
+      color: var(--navbar-text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .sidebar-toggle-btn:hover {
+      background-color: rgba(0, 0, 0, 0.12);
+      color: var(--navbar-text-hover);
+    }
+    .sidebar-toggle-btn svg {
+      width: 15px;
+      height: 15px;
+      transition: transform 0.25s ease;
+    }
+    body.sidebar-collapse .sidebar-toggle-btn svg {
+      transform: rotate(180deg);
+    }
+
+    .navbar-custom-menu {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 50px;
+    }
+
+    .navbar-host {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--navbar-text);
+      font-size: 13.5px;
+      padding: 0 10px;
+      white-space: nowrap;
+    }
+    .navbar-host code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background-color: var(--code-bg);
+      color: var(--code-text);
+    }
+
+    .mirror-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: rgba(0, 0, 0, 0.22);
+      color: var(--navbar-text);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+    .mirror-pill:hover {
+      background: rgba(0, 0, 0, 0.34);
+    }
+    .mirror-pill .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--status-green);
+      box-shadow: 0 0 6px var(--status-green);
+    }
+
+    .nav-action {
+      height: 50px;
+      padding: 0 11px;
+      border: 0;
+      background: transparent;
+      color: var(--navbar-text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .nav-action:hover {
+      background-color: rgba(0, 0, 0, 0.12);
+      color: var(--navbar-text-hover);
+      text-decoration: none;
+    }
+    .nav-action svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    /* Official Pi-hole Right Dropdown Menu */
+    .user-menu {
+      position: relative;
+      height: 50px;
+    }
+    .user-dropdown {
+      display: none;
+      position: absolute;
+      top: 50px;
+      right: 0;
+      width: 270px;
+      background: var(--dropdown-bg);
+      border: 1px solid var(--box-divider);
+      border-top: 0;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      border-radius: 0 0 4px 4px;
+      z-index: 1050;
+      overflow: hidden;
+    }
+    .user-menu.open .user-dropdown {
+      display: block;
+    }
+    .user-header {
+      background: var(--dropdown-header-bg);
+      padding: 14px 12px;
+      text-align: center;
+      color: #ffffff;
+    }
+    .user-header svg {
+      width: 44px;
+      height: 62px;
+      display: block;
+      margin: 0 auto 6px;
+    }
+    .user-header p {
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+    .user-header small {
+      display: block;
+      font-size: 11.5px;
+      opacity: 0.8;
+      margin-top: 2px;
+    }
+    .user-body {
+      background: var(--dropdown-body-bg);
+      padding: 10px 14px;
+      font-size: 12px;
+      color: var(--text);
+      border-bottom: 1px solid var(--box-divider);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .user-footer {
+      padding: 6px 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .user-footer a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      color: var(--text);
+      font-size: 13px;
+      text-decoration: none;
+    }
+    .user-footer a:hover {
+      background: rgba(60, 141, 188, 0.16);
+      color: var(--text-strong);
+      text-decoration: none;
+    }
+
+    /* ========================================================================
+       Left Sidebar (.main-sidebar)
+       ======================================================================== */
+    .main-sidebar {
+      position: fixed;
+      top: 50px;
+      bottom: 0;
+      left: 0;
+      width: 230px;
+      background-color: var(--sidebar-bg);
+      z-index: 1020;
+      overflow-y: auto;
+      overflow-x: hidden;
+      transition: width 0.25s ease-in-out, transform 0.25s ease-in-out;
+      border-right: 1px solid rgba(0, 0, 0, 0.22);
+    }
+    body.sidebar-collapse .main-sidebar {
+      width: 50px;
+    }
+
+    .user-panel {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 12px 10px 14px;
+      color: #ffffff;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .user-panel .image {
+      width: 44px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-top: 2px;
+    }
+    .user-panel .image svg {
+      width: 42px;
+      height: 60px;
+      display: block;
+    }
+    .user-panel .info {
+      min-width: 0;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #d7dfe5;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .user-panel .info p {
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffffff;
+      margin-bottom: 3px;
+    }
+    .stat-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .stat-line svg {
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+    }
+    .status-green { color: var(--status-green); }
+    .status-red { color: var(--status-red); }
+    .status-orange { color: var(--status-orange); }
+
+    body.sidebar-collapse .user-panel {
+      padding: 10px 7px;
+      justify-content: center;
+    }
+    body.sidebar-collapse .user-panel .image {
+      width: 34px;
+    }
+    body.sidebar-collapse .user-panel .image svg {
+      width: 30px;
+      height: 44px;
+    }
+    body.sidebar-collapse .user-panel .info {
+      display: none;
+    }
+
+    .sidebar-menu {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .sidebar-menu > li.header {
+      padding: 10px 15px 10px 15px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--sidebar-header-text);
+      background-color: var(--sidebar-header-bg);
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .sidebar-menu > li > a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px 10px 15px;
+      color: var(--sidebar-link);
+      border-left: 3px solid transparent;
+      font-size: 13.5px;
+      white-space: nowrap;
+      text-decoration: none;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .sidebar-menu > li > a svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+    .sidebar-menu > li > a .menu-label {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sidebar-menu > li:hover > a,
+    .sidebar-menu > li.active > a {
+      color: var(--sidebar-link-active);
+      background-color: var(--sidebar-hover-bg);
+      border-left-color: var(--accent-blue);
+      text-decoration: none;
+    }
+    .sidebar-menu > li.menu-donate:hover > a {
+      background-color: var(--accent-blue);
+      border-left-color: #ffffff;
+      color: #ffffff;
+    }
+
+    .sb-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 3px;
+      line-height: 1.4;
+      color: #ffffff;
+      background-color: #3c8dbc;
+      flex-shrink: 0;
+    }
+    .sb-badge.bg-green-badge { background-color: #00a65a; }
+    .sb-badge.bg-muted-badge { background-color: #4b555e; color: #cfd6dc; font-weight: 600; }
+
+    body.sidebar-collapse .sidebar-menu > li.header,
+    body.sidebar-collapse .sidebar-menu > li > a .menu-label,
+    body.sidebar-collapse .sidebar-menu > li > a .sb-badge {
+      display: none;
+    }
+    body.sidebar-collapse .sidebar-menu > li > a {
+      padding: 12px 0;
+      justify-content: center;
+    }
+
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 50px 0 0 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 1015;
+    }
+
+    /* ========================================================================
+       Main Content Wrapper & AdminLTE Grid
+       ======================================================================== */
+    .content-wrapper {
+      margin-top: 50px;
+      margin-left: 230px;
+      flex: 1;
+      background-color: var(--content-bg);
+      transition: margin-left 0.25s ease-in-out;
+      min-width: 0;
+    }
+    body.sidebar-collapse .content-wrapper,
+    body.sidebar-collapse .main-footer {
+      margin-left: 50px;
+    }
+
+    .content {
+      padding: 15px;
+      max-width: 1680px;
+      margin: 0 auto;
+    }
+
+    /* Dismissible Pi-hole Callout for Zero-Knowledge Privacy Notice */
+    .callout {
+      display: none;
+      border-radius: 3px;
+      margin: 0 0 18px 0;
+      padding: 12px 16px;
+      border-left: 5px solid var(--callout-border);
+      background-color: var(--callout-bg);
+      border-top: 1px solid var(--box-divider);
+      border-right: 1px solid var(--box-divider);
+      border-bottom: 1px solid var(--box-divider);
+      position: relative;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+    }
+    .callout.visible {
+      display: block;
+    }
+    .callout h4 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: var(--text-strong);
+    }
+    .callout p {
+      font-size: 13px;
+      color: var(--text);
+      padding-right: 26px;
+    }
+    .callout-close {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 18px;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .callout-close:hover {
+      color: var(--text-strong);
+    }
+
+    /* Responsive Rows */
+    .row {
+      display: grid;
+      gap: 15px;
+      margin-bottom: 18px;
+    }
+    .row-kpi {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .row-full {
+      grid-template-columns: 1fr;
+    }
+    .row-two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    /* ========================================================================
+       Iconic Pi-hole Colored Small Boxes (.small-box)
+       ======================================================================== */
+    .small-box {
+      border-radius: 2px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+      overflow: hidden;
+      user-select: none;
+    }
+    .small-box.bg-aqua { background-color: var(--box-aqua); }
+    .small-box.bg-red { background-color: var(--box-red); }
+    .small-box.bg-yellow { background-color: var(--box-yellow); }
+    .small-box.bg-green { background-color: var(--box-green); }
+
+    .small-box > .inner {
+      padding: 10px 12px 8px;
+      position: relative;
+      z-index: 2;
+    }
+    .small-box p {
+      font-size: 15px;
+      font-weight: 400;
+      margin-bottom: 4px;
+      color: rgba(255, 255, 255, 0.94);
+    }
+    .small-box h3.statistic {
+      font-size: 36px;
+      font-weight: 700;
+      line-height: 1.1;
+      margin: 0 0 6px;
+      white-space: nowrap;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .small-box .icon {
+      position: absolute;
+      top: 8px;
+      right: 12px;
+      z-index: 1;
+      color: rgba(0, 0, 0, 0.16);
+      pointer-events: none;
+      transition: transform 0.3s linear;
+    }
+    .small-box .icon svg {
+      width: 68px;
+      height: 68px;
+      display: block;
+    }
+    .small-box:hover .icon {
+      transform: scale(1.08);
+    }
+
+    .small-box > .small-box-footer {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 4px 8px;
+      color: rgba(255, 255, 255, 0.86);
+      background: rgba(0, 0, 0, 0.12);
+      font-size: 13px;
+      text-decoration: none;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .small-box > .small-box-footer:hover {
+      color: #ffffff;
+      background: rgba(0, 0, 0, 0.20);
+      text-decoration: none;
+    }
+    .small-box > .small-box-footer svg {
+      width: 13px;
+      height: 13px;
+    }
+
+    /* ========================================================================
+       AdminLTE .box Panels
+       ======================================================================== */
+    .box {
+      position: relative;
+      border-radius: 3px;
+      background-color: var(--box-bg);
+      border: 1px solid var(--box-border);
+      border-top: 3px solid var(--box-top-border);
+      box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12);
+      min-width: 0;
+    }
+    html[data-pihole-theme="dark"] .box {
+      border-top-width: 1px;
+    }
+
+    .box-header {
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--text);
+    }
+    .box-header.with-border {
+      border-bottom: 1px solid var(--box-divider);
+    }
+    .box-title {
+      font-size: 18px;
+      font-weight: 400;
+      line-height: 1.1;
+      color: var(--text);
+      margin: 0;
+    }
+    .box-title small {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-left: 6px;
+      font-weight: 400;
+    }
+
+    .box-tools {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-xs {
+      padding: 2px 7px;
+      font-size: 12px;
+      line-height: 1.5;
+      border-radius: 3px;
+      border: 1px solid var(--btn-default-border);
+      background-color: var(--btn-default-bg);
+      color: var(--btn-default-text);
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-xs:hover {
+      filter: brightness(1.08);
+    }
+    .zoom-reset {
+      display: none;
+    }
+    .zoom-reset.visible {
+      display: inline-flex;
+    }
+    .zoom-info {
+      color: var(--text-muted);
+      cursor: help;
+      display: inline-flex;
+      align-items: center;
+    }
+    .zoom-info svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .box-body {
+      padding: 10px 12px 12px;
+    }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      height: 185px;
+    }
+    .chart-wrap canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Doughnut Box Layout (exact Pi-hole 50% canvas + 50% HTML legend) */
+    .pie-body {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 235px;
+    }
+    .pie-canvas-col {
+      width: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+    }
+    .pie-canvas-col canvas {
+      width: 100%;
+      max-width: 230px;
+      aspect-ratio: 1 / 1;
+      display: block;
+      cursor: pointer;
+    }
+    .chart-legend {
+      width: 50%;
+      padding-left: 4px;
+    }
+    .chart-legend ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .chart-legend li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+      line-height: 1.3;
+    }
+    .chart-legend li:hover {
+      color: var(--text-strong);
+    }
+    .chart-legend li.hidden-slice {
+      text-decoration: line-through;
+      opacity: 0.48;
+    }
+    .legend-swatch {
+      width: 28px;
+      height: 12px;
+      border-radius: 2px;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+    .legend-pct {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    /* ========================================================================
+       Pi-hole Striped Frequency Tables
+       ======================================================================== */
+    .table-responsive {
+      width: 100%;
+      overflow-x: auto;
+    }
+    table.pihole-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    table.pihole-table th,
+    table.pihole-table td {
+      padding: 7px 10px;
+      border: 1px solid var(--table-border);
+      text-align: left;
+      vertical-align: middle;
+    }
+    table.pihole-table thead th {
+      font-weight: 700;
+      color: var(--text-strong);
+      border-bottom-width: 2px;
+    }
+    table.pihole-table tbody tr:nth-child(odd) {
+      background-color: var(--table-odd);
+    }
+    table.pihole-table tbody tr:hover {
+      background-color: var(--table-hover);
+    }
+    table.pihole-table td.num-col {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      width: 90px;
+    }
+    table.pihole-table td.bar-col {
+      width: 44%;
+      min-width: 120px;
+    }
+
+    .client-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 7px;
+      vertical-align: middle;
+    }
+
+    .progress {
+      height: 10px;
+      border-radius: 2px;
+      background-color: var(--progress-bg);
+      overflow: hidden;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+    }
+    .progress-bar {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.45s ease;
+    }
+    .queries-permitted { background-color: var(--allowed-color); }
+    .queries-blocked { background-color: var(--blocked-color); }
+    .queries-cached { background-color: var(--cached-color); }
+
+    .privacy-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 9px 14px;
+      border-radius: 3px;
+      background-color: var(--box-bg);
+      border: 1px solid var(--box-border);
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+    .privacy-strip strong {
+      color: var(--text);
+    }
+    .health-badges {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .hb-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background-color: var(--table-odd);
+      border: 1px solid var(--table-border);
+      color: var(--text);
+    }
+    .hb-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--status-green);
+    }
+    .hb-dot.down {
+      background-color: var(--status-red);
+    }
+
+    /* ========================================================================
+       Chart.js-Identical External Floating Tooltip
+       ======================================================================== */
+    .chartjs-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 2000;
+      background: var(--tooltip-bg);
+      color: #f0f4f8;
+      border: 1px solid var(--tooltip-border);
+      border-radius: 4px;
+      padding: 7px 10px;
+      font-size: 12px;
+      line-height: 1.45;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transition: opacity 0.1s ease;
+      max-width: 280px;
+      white-space: nowrap;
+    }
+    .chartjs-tooltip.visible {
+      opacity: 1;
+    }
+    .tt-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: #ffffff;
+    }
+    .tt-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .tt-swatch {
+      width: 10px;
+      height: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    /* ========================================================================
+       Pi-hole Main Footer (.main-footer)
+       ======================================================================== */
+    .main-footer {
+      margin-left: 230px;
+      background-color: var(--surface-bg);
+      border-top: 1px solid var(--box-divider);
+      color: var(--text);
+      padding: 14px 16px;
+      text-align: center;
+      font-size: 13px;
+      transition: margin-left 0.25s ease-in-out;
+    }
+    .footer-donate {
+      margin-bottom: 8px;
+    }
+    .footer-donate .heart {
+      color: #dd4b39;
+    }
+    .version-list {
+      list-style: none;
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      margin-bottom: 5px;
+    }
+    .version-list strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .footer-sync {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* ========================================================================
+       Responsive Breakpoints (AdminLTE Desktop / Tablet / Mobile)
+       ======================================================================== */
+    @media (max-width: 1199px) {
+      .row-kpi {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 991px) {
+      .row-two {
+        grid-template-columns: 1fr;
+      }
+    }
+    @media (max-width: 767px) {
+      .main-header .logo {
+        width: 116px;
+        font-size: 18px;
+      }
+      .navbar-host,
+      .mirror-pill {
+        display: none;
+      }
+      .main-sidebar {
+        transform: translateX(-230px);
+        width: 230px !important;
+      }
+      body.sidebar-open .main-sidebar {
+        transform: translateX(0);
+      }
+      body.sidebar-open .sidebar-backdrop {
+        display: block;
+      }
+      .content-wrapper,
+      .main-footer,
+      body.sidebar-collapse .content-wrapper,
+      body.sidebar-collapse .main-footer {
+        margin-left: 0;
+      }
+      .row-kpi {
+        grid-template-columns: 1fr;
+      }
+      .pie-body {
+        flex-direction: column;
+      }
+      .pie-canvas-col,
+      .chart-legend {
+        width: 100%;
+      }
+      .small-box h3.statistic {
+        font-size: 30px;
+      }
     }
   </style>
-  <script>
-    (function bootstrapYuupTheme() {
-      const KEY = 'yuup_theme';
-      function parseTheme(raw) {
-        if (!raw || typeof raw !== 'string') return null;
-        const p = raw.trim().split('.');
-        if (p.length !== 6) return null;
-        const n = p.map(Number);
-        if (n.some(v => !Number.isFinite(v))) return null;
-        const [fgHue, fgSat, fgLight, bgHue, bgSat, bgLight] = n;
-        if (fgHue < 0 || fgHue >= 360 || bgHue < 0 || bgHue >= 360) return null;
-        if (fgSat < 1 || fgSat > 100 || fgLight < 1 || fgLight > 100) return null;
-        if (bgSat < 0 || bgSat > 100 || bgLight < 0 || bgLight > 100) return null;
-        return { fgHue, fgSat, fgLight, bgHue, bgSat, bgLight };
-      }
-      function readCookie() {
-        try {
-          if (!document.cookie) return null;
-          const prefix = KEY + '=';
-          for (const part of document.cookie.split(';')) {
-            const item = part.trim();
-            if (item.startsWith(prefix)) return parseTheme(decodeURIComponent(item.slice(prefix.length)));
-          }
-        } catch (e) {}
-        return null;
-      }
-      function extractHash() {
-        try {
-          const raw = (location.hash || '').replace(/^#/, '');
-          if (!raw) return null;
-          let found = null;
-          const kept = [];
-          for (const seg of raw.split('&')) {
-            if (seg.startsWith(KEY + '=')) found = parseTheme(seg.slice(KEY.length + 1));
-            else if (seg) kept.push(seg);
-          }
-          if (found && window.history && history.replaceState) {
-            history.replaceState(history.state, '', location.pathname + location.search + (kept.length ? '#' + kept.join('&') : ''));
-          }
-          return found;
-        } catch (e) { return null; }
-      }
-      function hslToRgb(h, s, l) {
-        const sat = s / 100, lit = l / 100, a = sat * Math.min(lit, 1 - lit);
-        const f = (n) => {
-          const k = (n + h / 30) % 12;
-          return Math.round(255 * (lit - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
-        };
-        return [f(0), f(8), f(4)];
-      }
-      const hex = (r, g, b) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
-      const hashTheme = extractHash();
-      const t = hashTheme || readCookie();
-      if (!t) return;
-      const token = `${t.fgHue}.${t.fgSat}.${t.fgLight}.${t.bgHue}.${t.bgSat}.${t.bgLight}`;
-      window.__yuupThemeToken = token;
-      const [r, g, b] = hslToRgb(t.fgHue, t.fgSat, t.fgLight);
-      const [bgR, bgG, bgB] = hslToRgb(t.bgHue, t.bgSat, t.bgLight);
-      const [glowR, glowG, glowB] = hslToRgb((t.bgHue + 28) % 360, Math.min(95, t.bgSat + 25), Math.min(55, t.bgLight + 32));
-      const root = document.documentElement.style;
-      root.setProperty('--bg', hex(bgR, bgG, bgB));
-      root.setProperty('--bg-glow', `radial-gradient(ellipse at 50% -10%, rgba(${glowR}, ${glowG}, ${glowB}, 0.30), transparent 70%)`);
-      root.setProperty('--green', hex(r, g, b));
-      root.setProperty('--green-glow', `rgba(${r}, ${g}, ${b}, 0.42)`);
-      root.setProperty('--green-tint', `rgba(${r}, ${g}, ${b}, 0.14)`);
-    })();
-  </script>
 </head>
-<body class="scanlines">
-  <div class="wrapper">
-    <div class="hud-header">
-      <div class="hud-status">
-        <span class="hud-indicator"><span class="pulse-dot"></span> <span id="hud-state">SINKHOLE TELEMETRY LIVE</span></span>
-        <span>RESOLVER: PI-HOLE v6 + UNBOUND DNSSEC</span>
-        <span id="hud-source">SOURCE: CLOUDFLARE EDGE KV</span>
-      </div>
-      <div class="hud-actions">
-        <button type="button" id="refresh-btn" class="btn-hud">REFRESH</button>
-        <button type="button" id="scanline-btn" class="btn-hud active">SCANLINES: ON</button>
-        <a href="/" id="back-link" class="btn-hud btn-nav">&larr; YUUP.COM</a>
-      </div>
-    </div>
+<body>
+<div class="wrapper">
 
-    <!-- Summary & KPI Cards -->
-    <div class="panel">
-      <div class="titlebar">
-        <span><strong>DNS SINKHOLE // PUBLIC AGGREGATE FEED</strong></span>
-        <span id="node-pills">FTL · UNBOUND · LOG2RAM</span>
-      </div>
-      <div class="panel-body">
-        <div class="hero-row">
-          <div>
-            <h1>DNS SINKHOLE <span class="tag-pill">ZERO-KNOWLEDGE LIVE</span></h1>
-            <p class="hero-sub">
-              Real-time sanitized DNS telemetry pushed outbound every 5 minutes from a Raspberry Pi 4 running Pi-hole v6 and dual-stack Unbound recursive DNSSEC resolution.
-            </p>
+  <!-- Official Pi-hole Top Header -->
+  <header class="main-header">
+    <a href="#top" class="logo" aria-label="Pi-hole Dashboard">
+      <span class="logo-mini">P<strong>h</strong></span>
+      <span class="logo-lg">Pi-<strong>hole</strong></span>
+    </a>
+
+    <nav class="navbar" aria-label="Primary navigation">
+      <button type="button" class="sidebar-toggle-btn" id="sidebar-toggle" title="Toggle navigation sidebar" aria-label="Toggle navigation sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="11 17 6 12 11 7"></polyline>
+          <polyline points="18 17 13 12 18 7"></polyline>
+        </svg>
+      </button>
+
+      <div class="navbar-custom-menu">
+        <div class="navbar-host">
+          <span>hostname:</span>
+          <code>pi.hole</code>
+        </div>
+
+        <button type="button" class="mirror-pill" id="privacy-pill" title="Click for Zero-Knowledge Public Mirror details">
+          <span class="live-dot" id="header-live-dot"></span>
+          <span>PUBLIC MIRROR</span>
+        </button>
+
+        <button type="button" class="nav-action" id="theme-toggle-btn" title="Switch between Pi-hole Midnight (Dark) and Starlight (Light)">
+          <svg id="theme-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+          <span id="theme-toggle-label">Midnight</span>
+        </button>
+
+        <a href="https://yuup.com/" class="nav-action" id="yuup-return-top" title="Return to yuup.com">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+          <span>yuup.com</span>
+        </a>
+
+        <div class="user-menu" id="user-menu">
+          <button type="button" class="nav-action" id="user-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Pi-hole links menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <div class="user-dropdown" role="menu">
+            <div class="user-header">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 130" aria-hidden="true">
+                <defs>
+                  <linearGradient id="ph-leaf-dd" x1="0" x2=".8" y1="0" y2="0"><stop offset="0" stop-color="#22b225"/><stop offset="1" stop-color="#29fc2e"/></linearGradient>
+                  <path id="ph-swirl-dd" d="M1 85.459c0-1.717 1.707-16.993 16.907-16.993 9.998-.717 17.766 7.169 27.464 7.169 24.208-1.814 20.952-34.293-.252-34.293-5.3-.014-10.179 2.22-13.929 5.954L6.738 71.747C2.68 75.792 1 80.972 1 85.459"/>
+                </defs>
+                <path fill="url(#ph-leaf-dd)" d="M37.4 40.145C21.18 38.415 4.84 26.155 3.55.215c25.17 0 38.63 14.9 39.93 38.51 4.76-28.32 27.07-25 27.07-25 1.06 16.05-12.12 25.78-27.07 26.59-4.2-8.85-29.36-30.56-29.36-30.56a.07.07 0 0 0-.11.08s24.28 21.15 23.39 30.31"/>
+                <use href="#ph-swirl-dd" fill="#f60d1a" transform="rotate(180 45 85.3)"/>
+                <use href="#ph-swirl-dd" fill="#96060c" transform="rotate(90 45 85.3)"/>
+                <use href="#ph-swirl-dd" fill="#96060c" transform="rotate(-90 45 85.3)"/>
+                <use href="#ph-swirl-dd" fill="#f60d1a"/>
+              </svg>
+              <p>Open Source Ad Blocker</p>
+              <small>Read-Only Edge Telemetry Mirror</small>
+            </div>
+            <div class="user-body">
+              <span>Edge Push</span>
+              <strong id="dd-sync-age">syncing...</strong>
+            </div>
+            <div class="user-footer">
+              <a href="https://pi-hole.net/" target="_blank" rel="noopener noreferrer">Pi-hole Website</a>
+              <a href="https://docs.pi-hole.net/" target="_blank" rel="noopener noreferrer">Documentation</a>
+              <a href="https://discourse.pi-hole.net/" target="_blank" rel="noopener noreferrer">Pi-hole Discourse</a>
+              <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse (GitHub)</a>
+              <a href="https://labs.yuup.com/" target="_blank" rel="noopener noreferrer">YUUP Labs Releases</a>
+            </div>
           </div>
-          <div class="sync-meta">
-            <div>SNAPSHOT: <span id="updated-age" class="fresh">LOADING...</span></div>
-            <div id="updated-utc">--</div>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+  <!-- Official Pi-hole Left Sidebar -->
+  <aside class="main-sidebar" aria-label="Pi-hole status and navigation">
+    <section class="sidebar">
+      <div class="user-panel">
+        <div class="image">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 130" aria-label="Pi-hole logo">
+            <defs>
+              <linearGradient id="ph-leaf-sb" x1="0" x2=".8" y1="0" y2="0">
+                <stop offset="0" stop-color="#22b225"/>
+                <stop offset="1" stop-color="#29fc2e"/>
+              </linearGradient>
+              <path id="ph-swirl-sb" d="M1 85.459c0-1.717 1.707-16.993 16.907-16.993 9.998-.717 17.766 7.169 27.464 7.169 24.208-1.814 20.952-34.293-.252-34.293-5.3-.014-10.179 2.22-13.929 5.954L6.738 71.747C2.68 75.792 1 80.972 1 85.459"/>
+            </defs>
+            <path fill="url(#ph-leaf-sb)" d="M37.4 40.145C21.18 38.415 4.84 26.155 3.55.215c25.17 0 38.63 14.9 39.93 38.51 4.76-28.32 27.07-25 27.07-25 1.06 16.05-12.12 25.78-27.07 26.59-4.2-8.85-29.36-30.56-29.36-30.56a.07.07 0 0 0-.11.08s24.28 21.15 23.39 30.31"/>
+            <use href="#ph-swirl-sb" fill="#f60d1a" transform="rotate(180 45 85.3)"/>
+            <use href="#ph-swirl-sb" fill="#96060c" transform="rotate(90 45 85.3)"/>
+            <use href="#ph-swirl-sb" fill="#96060c" transform="rotate(-90 45 85.3)"/>
+            <use href="#ph-swirl-sb" fill="#f60d1a"/>
+          </svg>
+        </div>
+        <div class="info">
+          <p>Status</p>
+          <div class="stat-line" id="sb-status" title="Pi-hole FTL &amp; Unbound status">
+            <svg class="status-green" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg>
+            <span>Active</span>
+          </div>
+          <div class="stat-line" id="sb-freq" title="Queries per minute">
+            <svg class="status-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+            <span>-- q/m</span>
+          </div>
+          <div class="stat-line" id="sb-cpu" title="1, 5, and 15 minute load averages">
+            <svg class="status-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
+            <span>Load: -- / -- / --</span>
+          </div>
+          <div class="stat-line" id="sb-memory" title="RAM usage">
+            <svg class="status-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="10" x2="6" y2="14"/><line x1="10" y1="10" x2="10" y2="14"/><line x1="14" y1="10" x2="14" y2="14"/><line x1="18" y1="10" x2="18" y2="14"/></svg>
+            <span>Memory usage: -- %</span>
+          </div>
+        </div>
+      </div>
+
+      <ul class="sidebar-menu">
+        <li class="header">Main</li>
+        <li class="active">
+          <a href="#top" title="Dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span class="menu-label">Dashboard</span>
+          </a>
+        </li>
+        <li>
+          <a href="#privacy-callout" id="sb-query-log-link" title="Query Log (Redacted in Public Mirror)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span class="menu-label">Query Log</span>
+            <span class="sb-badge bg-muted-badge">Private</span>
+          </a>
+        </li>
+
+        <li class="header">Dashboard Graphs</li>
+        <li>
+          <a href="#queries-over-time" title="Total queries (24h)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span class="menu-label">Total Queries</span>
+          </a>
+        </li>
+        <li>
+          <a href="#clients" title="Client activity (anonymized)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span class="menu-label">Client Activity</span>
+            <span class="sb-badge" id="sb-active-clients">--</span>
+          </a>
+        </li>
+        <li>
+          <a href="#query-types-pie" title="Query Types &amp; Upstream Servers">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+            <span class="menu-label">Query &amp; Upstream</span>
+          </a>
+        </li>
+        <li>
+          <a href="#bottom-tables" title="DNS Replies &amp; Top Clients">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            <span class="menu-label">Replies &amp; Nodes</span>
+          </a>
+        </li>
+
+        <li class="header">Local Resolver</li>
+        <li>
+          <a href="#privacy-strip" title="Unbound Recursive DNSSEC">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span class="menu-label">Unbound DNSSEC</span>
+            <span class="sb-badge bg-green-badge" id="sb-unbound-badge">ON</span>
+          </a>
+        </li>
+        <li>
+          <a href="#privacy-strip" title="log2ram /var/log usage">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+            <span class="menu-label">log2ram tmpfs</span>
+            <span class="sb-badge" id="sb-log-badge">--%</span>
+          </a>
+        </li>
+        <li>
+          <a href="#privacy-strip" title="Raspberry Pi CPU temperature">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+            <span class="menu-label">Pi 4B Temp</span>
+            <span class="sb-badge" id="sb-temp-badge">--°C</span>
+          </a>
+        </li>
+
+        <li class="header">Links</li>
+        <li class="menu-donate">
+          <a href="https://pi-hole.net/donate/" target="_blank" rel="noopener noreferrer" title="Donate to Pi-hole">
+            <svg viewBox="0 0 24 24" fill="#dd4b39" stroke="#dd4b39" stroke-width="1.5" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <span class="menu-label">Donate to Pi-hole</span>
+          </a>
+        </li>
+        <li>
+          <a href="https://yuup.com/" id="yuup-return-sb" title="Return to yuup.com">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+            <span class="menu-label">Return to yuup.com</span>
+          </a>
+        </li>
+      </ul>
+    </section>
+  </aside>
+
+  <!-- Main Content Wrapper -->
+  <div class="content-wrapper" id="top">
+    <section class="content">
+
+      <!-- Dismissible Zero-Knowledge Explanation Callout -->
+      <div class="callout" id="privacy-callout" role="status">
+        <button type="button" class="callout-close" id="callout-close" aria-label="Close notice">&times;</button>
+        <h4>Zero-Knowledge Public Pi-hole Mirror</h4>
+        <p>
+          This page mirrors the live Pi-hole v6 + local recursive Unbound dashboard using outbound-only aggregate telemetry pushed every 5 minutes to Cloudflare Edge KV (<a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse</a>).
+          Query logs, domain names, client hostnames, MAC addresses, and LAN IPs are stripped on-device and never leave the private network; zero inbound ports are exposed to the Raspberry Pi.
+        </p>
+      </div>
+
+      <!-- Row 1: 4 Iconic Pi-hole Colored Small Boxes -->
+      <div class="row row-kpi">
+        <div class="small-box bg-aqua" id="total_queries" title="Total number of queries over last 24 hours">
+          <div class="inner">
+            <p>Total Queries</p>
+            <h3 class="statistic"><span id="dns_queries">---</span></h3>
+          </div>
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="2" y1="12" x2="22" y2="12"/>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+            </svg>
+          </div>
+          <a href="#clients" class="small-box-footer" id="total_clients">
+            <span><span id="active_clients">-</span> active clients</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 16 16 12 12 8"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          </a>
+        </div>
+
+        <div class="small-box bg-red" title="Total queries blocked over last 24 hours">
+          <div class="inner">
+            <p>Queries Blocked</p>
+            <h3 class="statistic"><span id="blocked_queries">---</span></h3>
+          </div>
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/>
+              <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/>
+              <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/>
+              <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+            </svg>
+          </div>
+          <a href="#queries-over-time" class="small-box-footer">
+            <span>Blocked over last 24h</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 16 16 12 12 8"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          </a>
+        </div>
+
+        <div class="small-box bg-yellow" title="Percentage of queries blocked">
+          <div class="inner">
+            <p>Percentage Blocked</p>
+            <h3 class="statistic"><span id="percent_blocked">---</span></h3>
+          </div>
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>
+              <path d="M22 12A10 10 0 0 0 12 2v10z"/>
+            </svg>
+          </div>
+          <a href="#query-types-pie" class="small-box-footer">
+            <span id="unique_domains_footer">Unique domains (24h)</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 16 16 12 12 8"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          </a>
+        </div>
+
+        <div class="small-box bg-green" id="gravity_box" title="Domains on Gravity blocklists">
+          <div class="inner">
+            <p>Domains on Lists</p>
+            <h3 class="statistic"><span id="gravity_size">---</span></h3>
+          </div>
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"/>
+              <line x1="7" y1="8" x2="17" y2="8"/>
+              <line x1="7" y1="12" x2="17" y2="12"/>
+              <line x1="7" y1="16" x2="13" y2="16"/>
+            </svg>
+          </div>
+          <a href="#forward-destinations-pie" class="small-box-footer">
+            <span id="gravity_updated_footer">Gravity blocklist active</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 16 16 12 12 8"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          </a>
+        </div>
+      </div>
+
+      <!-- Row 2: Total Queries Stacked 24h Bar Chart -->
+      <div class="row row-full">
+        <div class="box" id="queries-over-time">
+          <div class="box-header with-border">
+            <h3 class="box-title">Total queries</h3>
+            <div class="box-tools">
+              <button type="button" class="btn-xs zoom-reset" id="reset-history-btn">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                Reset zoom
+              </button>
+              <span class="zoom-info" id="info-history-icon" title="Hold [Ctrl] and scroll your mouse wheel over the chart to zoom the Y-axis.">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              </span>
+            </div>
+          </div>
+          <div class="box-body">
+            <div class="chart-wrap">
+              <canvas id="queryOverTimeChart" aria-label="Total queries over last 24 hours"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 3: Client Activity (Anonymized) Stacked 24h Bar Chart -->
+      <div class="row row-full">
+        <div class="box" id="clients">
+          <div class="box-header with-border">
+            <h3 class="box-title">Client activity <small>(anonymized)</small></h3>
+            <div class="box-tools">
+              <button type="button" class="btn-xs zoom-reset" id="reset-clients-btn">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                Reset zoom
+              </button>
+              <span class="zoom-info" id="info-clients-icon" title="Hold [Ctrl] and scroll your mouse wheel over the chart to zoom the Y-axis.">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              </span>
+            </div>
+          </div>
+          <div class="box-body">
+            <div class="chart-wrap">
+              <canvas id="clientsChart" aria-label="Anonymized client activity over last 24 hours"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 4: Query Types & Upstream Servers Doughnut Charts -->
+      <div class="row row-two">
+        <div class="box" id="query-types-pie">
+          <div class="box-header with-border">
+            <h3 class="box-title">Query Types</h3>
+          </div>
+          <div class="box-body pie-body">
+            <div class="pie-canvas-col">
+              <canvas id="queryTypePieChart" width="260" height="260" aria-label="Query Types doughnut chart"></canvas>
+            </div>
+            <div class="chart-legend" id="query-types-legend"></div>
           </div>
         </div>
 
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <div class="kpi-label"><span>24H DNS QUERIES</span><span id="kpi-qps">-- q/s</span></div>
-            <div class="kpi-value v-cyan" id="kpi-total">--</div>
-            <div class="kpi-sub" id="kpi-unique">-- unique domains resolved</div>
+        <div class="box" id="forward-destinations-pie">
+          <div class="box-header with-border">
+            <h3 class="box-title">Upstream servers</h3>
           </div>
-
-          <div class="kpi-card">
-            <div class="kpi-label"><span>BLOCKED BY SINKHOLE</span><span id="kpi-pct-pill">--%</span></div>
-            <div class="kpi-value v-coral" id="kpi-blocked">--</div>
-            <div class="kpi-sub">Ads, trackers, telemetry &amp; C2 dropped</div>
-          </div>
-
-          <div class="kpi-card">
-            <div class="kpi-label"><span>GRAVITY BLOCKLIST</span><span>ACTIVE</span></div>
-            <div class="kpi-value v-green" id="kpi-gravity">--</div>
-            <div class="kpi-sub" id="kpi-gravity-upd">Updated --</div>
-          </div>
-
-          <div class="kpi-card">
-            <div class="kpi-label"><span>LOCAL CACHE EFFICIENCY</span><span>0 ms LAN</span></div>
-            <div class="kpi-value v-cyan" id="kpi-cache-pct">--%</div>
-            <div class="kpi-sub" id="kpi-cached">-- queries answered from RAM cache</div>
-          </div>
-
-          <div class="kpi-card">
-            <div class="kpi-label"><span>UNBOUND RECURSIVE</span><span>ROOT / TLD</span></div>
-            <div class="kpi-value v-green" id="kpi-forwarded">--</div>
-            <div class="kpi-sub">0 queries sent to 3rd-party DNS providers</div>
-          </div>
-
-          <div class="kpi-card">
-            <div class="kpi-label"><span>RPI4 NODE HEALTH</span><span id="kpi-clients">-- nodes</span></div>
-            <div class="kpi-value v-amber" id="kpi-temp">--&deg;C</div>
-            <div class="kpi-sub" id="kpi-health-sub">RAM --% &middot; /var/log --% &middot; Up --</div>
+          <div class="box-body pie-body">
+            <div class="pie-canvas-col">
+              <canvas id="forwardDestinationPieChart" width="260" height="260" aria-label="Upstream servers doughnut chart"></canvas>
+            </div>
+            <div class="chart-legend" id="forward-destinations-legend"></div>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- 24-Hour Interactive Timeline -->
-    <div class="panel">
-      <div class="titlebar">
-        <span><strong>24-HOUR QUERY TIMELINE</strong> (10-MINUTE INTERVALS)</span>
-        <span id="chart-peak">PEAK: -- / 10m</span>
-      </div>
-      <div class="panel-body">
-        <div class="chart-toolbar">
-          <div class="legend-group" role="group" aria-label="Toggle chart series">
-            <button type="button" class="legend-btn" data-series="cached">
-              <span class="swatch" style="background:#00f0ff;box-shadow:0 0 6px rgba(0,240,255,0.65);"></span> CACHED
-            </button>
-            <button type="button" class="legend-btn" data-series="forwarded">
-              <span class="swatch" style="background:#00ff66;box-shadow:0 0 6px rgba(0,255,102,0.65);"></span> UNBOUND RECURSIVE
-            </button>
-            <button type="button" class="legend-btn" data-series="blocked">
-              <span class="swatch" style="background:#ff5e73;box-shadow:0 0 6px rgba(255,94,115,0.65);"></span> SINKHOLE BLOCKED
-            </button>
+      <!-- Row 5: Pi-hole Striped Frequency Tables (Zero-Knowledge Safe) -->
+      <div class="row row-two" id="bottom-tables">
+        <div class="box" id="reply-breakdown">
+          <div class="box-header with-border">
+            <h3 class="box-title">DNS Reply Types</h3>
           </div>
-          <span style="font-size:0.68rem;color:var(--muted);">Hover or tap bars to inspect exact 10-min window</span>
-        </div>
-
-        <div class="chart-stage" id="chart-stage">
-          <canvas id="timeline-canvas" aria-label="24-hour DNS query and block rate timeline"></canvas>
-          <div class="chart-tooltip" id="chart-tooltip" role="status" aria-live="polite"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Breakdown Panels -->
-    <div class="split-grid">
-      <div class="panel">
-        <div class="titlebar">
-          <span><strong>RESOLUTION PIPELINE SPLIT</strong></span>
-          <span>LOCAL + RECURSIVE</span>
-        </div>
-        <div class="panel-body">
-          <div class="stack-bar" aria-label="Query resolution breakdown">
-            <div class="stack-seg seg-cached" id="seg-cached" style="width:0%"></div>
-            <div class="stack-seg seg-unbound" id="seg-unbound" style="width:0%"></div>
-            <div class="stack-seg seg-blocked" id="seg-blocked" style="width:0%"></div>
+          <div class="box-body">
+            <div class="table-responsive">
+              <table class="pihole-table">
+                <thead>
+                  <tr>
+                    <th>Reply</th>
+                    <th>Hits</th>
+                    <th>Frequency</th>
+                  </tr>
+                </thead>
+                <tbody id="replies-tbody">
+                  <tr><td colspan="3" style="text-align:center;">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
+        </div>
 
-          <div class="meter-list" id="pipeline-meters"></div>
-
-          <div class="pill-row" id="reply-pills"></div>
+        <div class="box" id="top-clients-anon">
+          <div class="box-header with-border">
+            <h3 class="box-title">Top Clients <small>(anonymized)</small></h3>
+          </div>
+          <div class="box-body">
+            <div class="table-responsive">
+              <table class="pihole-table">
+                <thead>
+                  <tr>
+                    <th>Client</th>
+                    <th>Requests</th>
+                    <th>Frequency</th>
+                  </tr>
+                </thead>
+                <tbody id="clients-tbody">
+                  <tr><td colspan="3" style="text-align:center;">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="panel">
-        <div class="titlebar">
-          <span><strong>DNS RECORD TYPES (24H)</strong></span>
-          <span>DUAL-STACK IPv4 + IPv6</span>
+      <!-- Zero-Knowledge & Resolver Health Strip -->
+      <div class="privacy-strip" id="privacy-strip">
+        <div>
+          <strong>Zero-Knowledge Mirror:</strong> Top Permitted/Blocked Domains and LAN client IPs/hostnames are redacted on-device before pushing to Edge KV.
         </div>
-        <div class="panel-body">
-          <div class="meter-list" id="type-meters"></div>
-          <div class="pill-row" id="service-pills"></div>
+        <div class="health-badges">
+          <span class="hb-pill"><span class="hb-dot" id="hb-ftl"></span>FTL DNS</span>
+          <span class="hb-pill"><span class="hb-dot" id="hb-unbound"></span>Unbound DNSSEC</span>
+          <span class="hb-pill"><span class="hb-dot" id="hb-log2ram"></span>log2ram <span id="hb-log-pct">--%</span></span>
+          <span class="hb-pill">Uptime <span id="hb-uptime">--</span></span>
         </div>
       </div>
-    </div>
 
-    <div class="privacy-strip">
-      <div><strong>ZERO-KNOWLEDGE PRIVACY SCHEMA:</strong> Only aggregate integers &amp; 10-minute counts leave the LAN via one-way outbound push. Zero domain names, client hostnames, MACs, or IP addresses are queried or stored.</div>
-      <div><a href="https://labs.yuup.com/" target="_blank" rel="noopener" style="color:var(--green);font-weight:700;text-decoration:none;">OPEN SOURCE ON LABS.YUUP.COM &nearr;</a></div>
-    </div>
-
-    <footer>
-      <div>SINKHOLE // YUUP.COM &bull; POWERED BY <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener">pihole-edge-pulse</a></div>
-      <div>CLOUDFLARE EDGE KV &bull; AUTO-REFRESH 60s</div>
-    </footer>
+    </section>
   </div>
 
-  <script>
-    (function () {
-      const API_URL = '/api/sinkhole';
-      const FALLBACK_URL = './telemetry.json';
+  <!-- Official Pi-hole Style Centered Footer -->
+  <footer class="main-footer">
+    <div class="footer-donate">
+      <strong><a href="https://pi-hole.net/donate/" target="_blank" rel="noopener noreferrer"><span class="heart">&#9829;</span> Donate</a></strong> if you found this useful.
+    </div>
+    <ul class="version-list">
+      <li><strong>Pi-hole</strong> v6.6</li>
+      <li><strong>FTL</strong> v6.9</li>
+      <li><strong>Web Mirror</strong> v6.6.1</li>
+      <li><strong>Unbound</strong> 1.26.2 (DNSSEC)</li>
+      <li><strong>Exporter</strong> <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse v1.1.0</a></li>
+    </ul>
+    <div class="footer-sync" id="footer-sync">
+      Syncing live telemetry from Edge KV...
+    </div>
+  </footer>
 
-      if (window.__yuupThemeToken) {
-        const back = document.getElementById('back-link');
-        if (back) back.setAttribute('href', `/#yuup_theme=${window.__yuupThemeToken}`);
-      }
+</div>
 
-      const scanBtn = document.getElementById('scanline-btn');
-      scanBtn.addEventListener('click', () => {
-        const on = document.body.classList.toggle('scanlines');
-        scanBtn.classList.toggle('active', on);
-        scanBtn.textContent = on ? 'SCANLINES: ON' : 'SCANLINES: OFF';
+<!-- Chart.js-Identical Floating External Tooltip -->
+<div class="chartjs-tooltip" id="chart-tooltip" role="tooltip" aria-hidden="true"></div>
+
+<script>
+(function initPiholeMirror() {
+  "use strict";
+
+  const API_URL = "/api/sinkhole";
+  const FALLBACK_URL = "./telemetry.json";
+  const REFRESH_MS = 60000;
+
+  /* Official Pi-hole v6 THEME_COLORS (from /var/www/html/admin/scripts/js/charts.js) */
+  const THEME_COLORS = [
+    "#f56954",
+    "#3c8dbc",
+    "#00a65a",
+    "#00c0ef",
+    "#f39c12",
+    "#0073b7",
+    "#001f3f",
+    "#39cccc",
+    "#3d9970",
+    "#01ff70",
+    "#ff851b",
+    "#f012be",
+    "#8e24aa",
+    "#d81b60",
+    "#222222",
+    "#d2d6de"
+  ];
+
+  const intl = new Intl.NumberFormat();
+  const tooltipEl = document.getElementById("chart-tooltip");
+  let latestData = null;
+
+  /* Preserve #yuup_theme hash when returning to yuup.com */
+  (function preserveYuupThemeHash() {
+    const m = (window.location.hash || "").match(/yuup_theme=([a-zA-Z0-9_-]+)/);
+    if (!m) return;
+    const target = "https://yuup.com/#yuup_theme=" + m[1];
+    ["yuup-return-top", "yuup-return-sb"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.setAttribute("href", target);
+    });
+  })();
+
+  /* Helpers */
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function pad2(n) {
+    return String(Math.max(0, Math.floor(n))).padStart(2, "0");
+  }
+
+  function formatRelative(unixSec) {
+    if (!unixSec) return "recently";
+    const diff = Math.max(0, Math.floor(Date.now() / 1000) - unixSec);
+    if (diff < 60) return diff + "s ago";
+    if (diff < 3600) return Math.floor(diff / 60) + "m ago";
+    if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
+    return Math.floor(diff / 86400) + "d ago";
+  }
+
+  function formatUptime(sec) {
+    if (!sec || sec <= 0) return "--";
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (d > 0) return d + "d " + h + "h";
+    if (h > 0) return h + "h " + m + "m";
+    return m + "m";
+  }
+
+  function formatFreq(qPerSec) {
+    let freq = Number(qPerSec || 0) * 60;
+    let unit = "q/m";
+    let title = "Queries per minute";
+    if (freq > 100) {
+      freq /= 60;
+      unit = "q/s";
+      title = "Queries per second";
+    }
+    const digits = freq > 10 ? 0 : freq < 1 ? 2 : 1;
+    const text = new Intl.NumberFormat(undefined, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
+    }).format(freq);
+    return { text: text + "\u2009" + unit, title };
+  }
+
+  function showTooltip(clientX, clientY, html) {
+    tooltipEl.innerHTML = html;
+    tooltipEl.classList.add("visible");
+    tooltipEl.setAttribute("aria-hidden", "false");
+    const pad = 14;
+    const w = tooltipEl.offsetWidth;
+    const h = tooltipEl.offsetHeight;
+    let left = clientX + 14;
+    let top = clientY - h - 10;
+    if (left + w + pad > window.innerWidth) left = Math.max(pad, clientX - w - 14);
+    if (top < pad) top = Math.min(window.innerHeight - h - pad, clientY + 18);
+    tooltipEl.style.left = left + "px";
+    tooltipEl.style.top = top + "px";
+  }
+
+  function hideTooltip() {
+    tooltipEl.classList.remove("visible");
+    tooltipEl.setAttribute("aria-hidden", "true");
+  }
+
+  /* Sidebar Collapse / Mobile Drawer / Dropdown / Callout */
+  const sidebarToggle = document.getElementById("sidebar-toggle");
+  const sidebarBackdrop = document.getElementById("sidebar-backdrop");
+  sidebarToggle.addEventListener("click", () => {
+    if (window.innerWidth <= 767) {
+      document.body.classList.toggle("sidebar-open");
+    } else {
+      document.body.classList.toggle("sidebar-collapse");
+      setTimeout(redrawAllCharts, 270);
+    }
+  });
+  sidebarBackdrop.addEventListener("click", () => {
+    document.body.classList.remove("sidebar-open");
+  });
+
+  const userMenu = document.getElementById("user-menu");
+  const userMenuBtn = document.getElementById("user-menu-btn");
+  userMenuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = userMenu.classList.toggle("open");
+    userMenuBtn.setAttribute("aria-expanded", String(isOpen));
+  });
+  document.addEventListener("click", (e) => {
+    if (!userMenu.contains(e.target)) {
+      userMenu.classList.remove("open");
+      userMenuBtn.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  const privacyCallout = document.getElementById("privacy-callout");
+  function openPrivacyCallout(e) {
+    if (e) e.preventDefault();
+    privacyCallout.classList.add("visible");
+    document.body.classList.remove("sidebar-open");
+    privacyCallout.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  document.getElementById("privacy-pill").addEventListener("click", openPrivacyCallout);
+  document.getElementById("sb-query-log-link").addEventListener("click", openPrivacyCallout);
+  document.getElementById("callout-close").addEventListener("click", () => {
+    privacyCallout.classList.remove("visible");
+  });
+
+  /* Theme Switcher (Midnight Dark <-> Starlight Light) */
+  const themeBtn = document.getElementById("theme-toggle-btn");
+  const themeLabel = document.getElementById("theme-toggle-label");
+  function syncThemeUI() {
+    const cur = document.documentElement.getAttribute("data-pihole-theme") || "dark";
+    themeLabel.textContent = cur === "dark" ? "Midnight" : "Starlight";
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", cur === "dark" ? "#272c30" : "#3c8dbc");
+  }
+  syncThemeUI();
+  themeBtn.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-pihole-theme") || "dark";
+    const next = cur === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-pihole-theme", next);
+    try { localStorage.setItem("pihole_mirror_theme", next); } catch (e) {}
+    syncThemeUI();
+    redrawAllCharts();
+  });
+
+  /* ========================================================================
+     High-DPI Stacked Bar Chart Component (mirrors Pi-hole Chart.js bar charts)
+     ======================================================================== */
+  class PiholeStackedBarChart {
+    constructor(canvasId, resetBtnId, infoIconId) {
+      this.canvas = document.getElementById(canvasId);
+      this.ctx = this.canvas.getContext("2d");
+      this.resetBtn = document.getElementById(resetBtnId);
+      this.infoIcon = document.getElementById(infoIconId);
+      this.timestamps = [];
+      this.series = []; // [{ label, color, data: [] }]
+      this.zoomLevel = 1;
+      this.hoverIdx = -1;
+      this.plot = { left: 48, right: 12, top: 10, bottom: 26, width: 100, height: 100 };
+
+      this.resetBtn.addEventListener("click", () => {
+        this.zoomLevel = 1;
+        this.updateZoomControls();
+        this.draw();
       });
 
-      const fmtInt = (n) => Number(n || 0).toLocaleString('en-US');
-      const fmtPct = (n) => `${Number(n || 0).toFixed(1)}%`;
+      this.canvas.addEventListener("wheel", (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.25 : 0.8;
+        this.zoomLevel = Math.max(1, Math.min(25, this.zoomLevel * factor));
+        this.updateZoomControls();
+        this.draw();
+      }, { passive: false });
 
-      function fmtUptime(sec) {
-        sec = Math.max(0, Math.floor(Number(sec || 0)));
-        const d = Math.floor(sec / 86400);
-        const h = Math.floor((sec % 86400) / 3600);
-        const m = Math.floor((sec % 3600) / 60);
-        if (d > 0) return `${d}d ${h}h`;
-        if (h > 0) return `${h}h ${m}m`;
-        return `${m}m`;
+      this.canvas.addEventListener("mousemove", (e) => this.onPointerMove(e));
+      this.canvas.addEventListener("mouseleave", () => {
+        if (this.hoverIdx !== -1) {
+          this.hoverIdx = -1;
+          this.draw();
+        }
+        hideTooltip();
+      });
+    }
+
+    updateZoomControls() {
+      const zoomed = this.zoomLevel > 1.01;
+      this.resetBtn.classList.toggle("visible", zoomed);
+      this.infoIcon.style.display = zoomed ? "none" : "inline-flex";
+    }
+
+    setData(timestamps, series) {
+      this.timestamps = timestamps || [];
+      this.series = series || [];
+      this.draw();
+    }
+
+    niceStep(maxVal, targetTicks) {
+      if (maxVal <= 0) return 1;
+      const raw = maxVal / Math.max(1, targetTicks);
+      const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+      const norm = raw / pow;
+      if (norm <= 1) return pow;
+      if (norm <= 2) return 2 * pow;
+      if (norm <= 5) return 5 * pow;
+      return 10 * pow;
+    }
+
+    draw() {
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = Math.round(rect.width);
+      const H = Math.round(rect.height);
+      if (this.canvas.width !== W * dpr || this.canvas.height !== H * dpr) {
+        this.canvas.width = W * dpr;
+        this.canvas.height = H * dpr;
       }
 
-      function fmtAge(epochSec) {
-        const diff = Math.max(0, Math.floor(Date.now() / 1000 - Number(epochSec || 0)));
-        if (diff < 60) return `${diff}s ago`;
-        const m = Math.floor(diff / 60);
-        const s = diff % 60;
-        if (m < 60) return `${m}m ${s}s ago`;
-        const h = Math.floor(m / 60);
-        return `${h}h ${m % 60}m ago`;
+      const ctx = this.ctx;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+
+      const n = this.timestamps.length;
+      const gridColor = cssVar("--graphs-grid") || "rgba(255,255,255,0.16)";
+      const ticksColor = cssVar("--graphs-ticks") || "#b8c7ce";
+
+      if (n === 0) {
+        ctx.fillStyle = ticksColor;
+        ctx.font = "13px 'Source Sans 3', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Awaiting telemetry buckets...", W / 2, H / 2);
+        return;
       }
 
-      let currentData = null;
-      let hoverIdx = -1;
-      const visibleSeries = { cached: true, forwarded: true, blocked: true };
+      // Compute stack totals per slot
+      const totals = new Array(n).fill(0);
+      let rawMax = 0;
+      for (let i = 0; i < n; i++) {
+        let s = 0;
+        for (let k = 0; k < this.series.length; k++) {
+          s += this.series[k].data[i] || 0;
+        }
+        totals[i] = s;
+        if (s > rawMax) rawMax = s;
+      }
 
-      document.querySelectorAll('.legend-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const key = btn.dataset.series;
-          visibleSeries[key] = !visibleSeries[key];
-          btn.classList.toggle('dim', !visibleSeries[key]);
-          drawTimeline();
+      const zoomedMax = Math.max(10, Math.ceil((rawMax || 10) / this.zoomLevel));
+      const yStep = this.niceStep(zoomedMax, 4);
+      const yMax = Math.max(yStep, Math.ceil(zoomedMax / yStep) * yStep);
+
+      ctx.font = "11px 'Source Sans 3', 'Helvetica Neue', sans-serif";
+      const maxLabelW = ctx.measureText(intl.format(yMax)).width;
+      const padL = Math.max(38, Math.ceil(maxLabelW + 12));
+      const padR = 10;
+      const padT = 8;
+      const padB = 24;
+      const pw = Math.max(10, W - padL - padR);
+      const ph = Math.max(10, H - padT - padB);
+      this.plot = { left: padL, right: padR, top: padT, bottom: padB, width: pw, height: ph };
+
+      // Horizontal Y-axis gridlines & labels
+      ctx.strokeStyle = gridColor;
+      ctx.lineWidth = 1;
+      ctx.fillStyle = ticksColor;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let v = 0; v <= yMax + 0.001; v += yStep) {
+        const y = padT + ph - (v / yMax) * ph;
+        const ySnap = Math.round(y) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(padL, ySnap);
+        ctx.lineTo(padL + pw, ySnap);
+        ctx.stroke();
+        ctx.fillText(intl.format(Math.round(v)), padL - 7, y);
+      }
+
+      // Vertical time gridlines & X-axis labels (every ~2h on wide, ~4h on narrow)
+      const slotW = pw / n;
+      const desiredLabels = Math.max(4, Math.min(12, Math.floor(pw / 68)));
+      const xEvery = Math.max(1, Math.round(n / desiredLabels));
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let i = 0; i < n; i += xEvery) {
+        const cx = padL + (i + 0.5) * slotW;
+        const xSnap = Math.round(cx) + 0.5;
+        ctx.strokeStyle = gridColor;
+        ctx.beginPath();
+        ctx.moveTo(xSnap, padT);
+        ctx.lineTo(xSnap, padT + ph);
+        ctx.stroke();
+
+        const dt = new Date(this.timestamps[i] * 1000);
+        const lbl = pad2(dt.getHours()) + ":" + pad2(dt.getMinutes());
+        ctx.fillStyle = ticksColor;
+        ctx.fillText(lbl, cx, padT + ph + 6);
+      }
+
+      // Hover column highlight
+      if (this.hoverIdx >= 0 && this.hoverIdx < n) {
+        const hx = padL + this.hoverIdx * slotW;
+        ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.fillRect(hx, padT, Math.max(2, slotW), ph);
+      }
+
+      // Stacked bars clipped to plot area
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padL, padT, pw, ph);
+      ctx.clip();
+
+      const barGap = slotW > 5 ? 1 : 0.4;
+      const barW = Math.max(1.2, slotW - barGap);
+
+      for (let i = 0; i < n; i++) {
+        const x = padL + i * slotW + barGap * 0.5;
+        let cum = 0;
+        for (let k = 0; k < this.series.length; k++) {
+          const val = this.series[k].data[i] || 0;
+          if (val <= 0) continue;
+          const y0 = padT + ph - (cum / yMax) * ph;
+          const y1 = padT + ph - ((cum + val) / yMax) * ph;
+          const segH = Math.max(0.8, y0 - y1);
+          ctx.fillStyle = this.series[k].color;
+          ctx.fillRect(x, y1, barW, segH);
+          cum += val;
+        }
+      }
+      ctx.restore();
+    }
+
+    onPointerMove(e) {
+      const n = this.timestamps.length;
+      if (!n) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (x < this.plot.left || x > this.plot.left + this.plot.width || y < this.plot.top || y > this.plot.top + this.plot.height) {
+        if (this.hoverIdx !== -1) {
+          this.hoverIdx = -1;
+          this.draw();
+        }
+        hideTooltip();
+        return;
+      }
+
+      const idx = Math.max(0, Math.min(n - 1, Math.floor(((x - this.plot.left) / this.plot.width) * n)));
+      if (idx !== this.hoverIdx) {
+        this.hoverIdx = idx;
+        this.draw();
+      }
+
+      const ts = this.timestamps[idx];
+      const startDt = new Date((ts - 300) * 1000);
+      const endDt = new Date((ts + 299) * 1000);
+      const title =
+        "Queries from " +
+        pad2(startDt.getHours()) + ":" + pad2(startDt.getMinutes()) + ":00 to " +
+        pad2(endDt.getHours()) + ":" + pad2(endDt.getMinutes()) + ":59";
+
+      let sum = 0;
+      for (let k = 0; k < this.series.length; k++) sum += this.series[k].data[idx] || 0;
+
+      let rows = "";
+      for (let k = this.series.length - 1; k >= 0; k--) {
+        const val = this.series[k].data[idx] || 0;
+        if (val <= 0) continue;
+        const pct = sum > 0 ? ((val * 100) / sum).toFixed(1) : "0.0";
+        rows +=
+          '<div class="tt-row">' +
+            '<span class="tt-swatch" style="background:' + this.series[k].color + '"></span>' +
+            '<span>' + this.series[k].label + ': ' + intl.format(val) + ' (' + pct + '%)</span>' +
+          '</div>';
+      }
+      if (!rows) rows = '<div class="tt-row">No queries in this 10-minute slot</div>';
+
+      showTooltip(e.clientX, e.clientY, '<div class="tt-title">' + title + '</div>' + rows);
+    }
+  }
+
+  /* ========================================================================
+     High-DPI Interactive Doughnut Chart (mirrors Pi-hole htmlLegendPlugin)
+     ======================================================================== */
+  class PiholeDoughnutChart {
+    constructor(canvasId, legendId, tooltipTitle) {
+      this.canvas = document.getElementById(canvasId);
+      this.ctx = this.canvas.getContext("2d");
+      this.legendEl = document.getElementById(legendId);
+      this.tooltipTitle = tooltipTitle;
+      this.items = []; // [{ label, value, color }]
+      this.hidden = new Set();
+      this.hoverIdx = -1;
+      this.slices = [];
+
+      this.canvas.addEventListener("mousemove", (e) => this.onPointerMove(e));
+      this.canvas.addEventListener("mouseleave", () => {
+        if (this.hoverIdx !== -1) {
+          this.hoverIdx = -1;
+          this.draw();
+        }
+        hideTooltip();
+      });
+    }
+
+    setData(items) {
+      this.items = (items || []).filter((it) => it.value > 0);
+      this.renderLegend();
+      this.draw();
+    }
+
+    renderLegend() {
+      const totalAll = this.items.reduce((acc, it) => acc + it.value, 0);
+      const ul = document.createElement("ul");
+      this.items.forEach((it, idx) => {
+        const li = document.createElement("li");
+        if (this.hidden.has(it.label)) li.classList.add("hidden-slice");
+        const pct = totalAll > 0 ? ((it.value * 100) / totalAll).toFixed(1) : "0.0";
+        li.innerHTML =
+          '<span class="legend-swatch" style="background:' + it.color + '"></span>' +
+          '<span>' + it.label + '</span>' +
+          '<span class="legend-pct">' + pct + '%</span>';
+        li.addEventListener("click", () => {
+          if (this.hidden.has(it.label)) this.hidden.delete(it.label);
+          else this.hidden.add(it.label);
+          li.classList.toggle("hidden-slice", this.hidden.has(it.label));
+          this.draw();
         });
-      });
-
-      const canvas = document.getElementById('timeline-canvas');
-      const stage = document.getElementById('chart-stage');
-      const tooltip = document.getElementById('chart-tooltip');
-      const ctx = canvas.getContext('2d');
-      let chartGeom = { padL: 48, padR: 14, padT: 18, padB: 28, w: 600, h: 290, n: 0 };
-
-      function drawTimeline() {
-        if (!currentData || !Array.isArray(currentData.history)) return;
-        const hist = currentData.history;
-        const rect = stage.getBoundingClientRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const W = Math.max(260, Math.floor(rect.width));
-        const H = Math.max(180, Math.floor(rect.height));
-        if (canvas.width !== Math.floor(W * dpr) || canvas.height !== Math.floor(H * dpr)) {
-          canvas.width = Math.floor(W * dpr);
-          canvas.height = Math.floor(H * dpr);
-        }
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, W, H);
-
-        const padL = 48, padR = 14, padT = 18, padB = 28;
-        const plotW = W - padL - padR;
-        const plotH = H - padT - padB;
-        chartGeom = { padL, padR, padT, padB, w: W, h: H, n: hist.length };
-
-        if (!hist.length) return;
-
-        let maxVal = 10;
-        let peakTotal = 0;
-        for (const b of hist) {
-          peakTotal = Math.max(peakTotal, b.total || 0);
-          let v = 0;
-          if (visibleSeries.cached) v += b.cached || 0;
-          if (visibleSeries.forwarded) v += b.forwarded || 0;
-          if (visibleSeries.blocked) v += b.blocked || 0;
-          if (v > maxVal) maxVal = v;
-        }
-        // Nice round ceiling
-        const mag = Math.pow(10, Math.floor(Math.log10(maxVal)));
-        const niceMax = Math.ceil((maxVal * 1.12) / (mag / 2)) * (mag / 2);
-        document.getElementById('chart-peak').textContent = `PEAK: ${fmtInt(peakTotal)} / 10m`;
-
-        // Horizontal gridlines & Y ticks
-        ctx.font = '600 10px "JetBrains Mono", monospace';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'middle';
-        const yTicks = 4;
-        for (let i = 0; i <= yTicks; i++) {
-          const frac = i / yTicks;
-          const y = padT + plotH * (1 - frac);
-          const val = Math.round(niceMax * frac);
-          ctx.strokeStyle = i === 0 ? 'rgba(95, 145, 220, 0.34)' : 'rgba(65, 115, 200, 0.14)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(padL, Math.round(y) + 0.5);
-          ctx.lineTo(W - padR, Math.round(y) + 0.5);
-          ctx.stroke();
-
-          ctx.fillStyle = '#6889b2';
-          const label = val >= 1000 ? `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k` : String(val);
-          ctx.fillText(label, padL - 7, y);
-        }
-
-        // Bars
-        const step = plotW / hist.length;
-        const barW = Math.max(1.5, step - (step > 4 ? 1.2 : 0.4));
-
-        for (let i = 0; i < hist.length; i++) {
-          const b = hist[i];
-          const x = padL + i * step + (step - barW) * 0.5;
-          let yBase = padT + plotH;
-          const isHover = i === hoverIdx;
-
-          if (isHover) {
-            ctx.fillStyle = 'rgba(0, 240, 255, 0.08)';
-            ctx.fillRect(padL + i * step, padT, step, plotH);
+        li.addEventListener("mouseenter", () => {
+          if (!this.hidden.has(it.label)) {
+            this.hoverIdx = idx;
+            this.draw();
           }
-
-          const segs = [
-            { on: visibleSeries.cached, val: b.cached || 0, fill: isHover ? '#5ceeff' : 'rgba(0, 240, 255, 0.78)' },
-            { on: visibleSeries.forwarded, val: b.forwarded || 0, fill: isHover ? '#5cff99' : 'rgba(0, 255, 102, 0.86)' },
-            { on: visibleSeries.blocked, val: b.blocked || 0, fill: isHover ? '#ff8796' : 'rgba(255, 94, 115, 0.88)' },
-          ];
-
-          for (const s of segs) {
-            if (!s.on || s.val <= 0) continue;
-            const h = Math.max(1, (s.val / niceMax) * plotH);
-            yBase -= h;
-            ctx.fillStyle = s.fill;
-            ctx.fillRect(x, yBase, barW, h);
-          }
-        }
-
-        // X-axis time ticks (~6 labels)
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = '#6889b2';
-        const tickCount = W < 500 ? 4 : 6;
-        for (let k = 0; k < tickCount; k++) {
-          const idx = Math.min(hist.length - 1, Math.round((k / (tickCount - 1)) * (hist.length - 1)));
-          const dt = new Date(hist[idx].t * 1000);
-          const lbl = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-          const x = padL + (idx + 0.5) * step;
-          ctx.fillText(lbl, Math.min(W - padR - 18, Math.max(padL + 18, x)), padT + plotH + 8);
-        }
-      }
-
-      function updateHover(clientX) {
-        if (!currentData || !currentData.history || !currentData.history.length) return;
-        const rect = canvas.getBoundingClientRect();
-        const x = clientX - rect.left;
-        const { padL, padR, n } = chartGeom;
-        const plotW = rect.width - padL - padR;
-        if (x < padL || x > rect.width - padR) {
-          hoverIdx = -1;
-          tooltip.classList.remove('visible');
-          drawTimeline();
-          return;
-        }
-        const idx = Math.max(0, Math.min(n - 1, Math.floor(((x - padL) / plotW) * n)));
-        hoverIdx = idx;
-        drawTimeline();
-
-        const b = currentData.history[idx];
-        const t0 = new Date(b.t * 1000);
-        const t1 = new Date((b.t + 600) * 1000);
-        const fmtT = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-        const pct = b.total > 0 ? ((b.blocked / b.total) * 100).toFixed(1) : '0.0';
-
-        tooltip.innerHTML =
-          `<div class="tt-time">${fmtT(t0)} &ndash; ${fmtT(t1)}</div>` +
-          `<div class="tt-row"><span>Total</span><strong>${fmtInt(b.total)}</strong></div>` +
-          `<div class="tt-row"><span style="color:#ff5e73;">Blocked</span><strong>${fmtInt(b.blocked)} (${pct}%)</strong></div>` +
-          `<div class="tt-row"><span style="color:#00f0ff;">Cached</span><strong>${fmtInt(b.cached)}</strong></div>` +
-          `<div class="tt-row"><span style="color:#00ff66;">Unbound</span><strong>${fmtInt(b.forwarded)}</strong></div>`;
-
-        const ttW = tooltip.offsetWidth || 185;
-        const left = Math.max(padL + 4, Math.min(rect.width - ttW - 10, x + 14 > rect.width - ttW - 10 ? x - ttW - 14 : x + 14));
-        tooltip.style.left = `${left}px`;
-        tooltip.classList.add('visible');
-      }
-
-      canvas.addEventListener('mousemove', (e) => updateHover(e.clientX));
-      canvas.addEventListener('mouseleave', () => {
-        hoverIdx = -1;
-        tooltip.classList.remove('visible');
-        drawTimeline();
+        });
+        li.addEventListener("mouseleave", () => {
+          this.hoverIdx = -1;
+          this.draw();
+        });
+        ul.appendChild(li);
       });
-      canvas.addEventListener('touchstart', (e) => {
-        if (e.touches && e.touches[0]) updateHover(e.touches[0].clientX);
-      }, { passive: true });
-      canvas.addEventListener('touchmove', (e) => {
-        if (e.touches && e.touches[0]) updateHover(e.touches[0].clientX);
-      }, { passive: true });
+      this.legendEl.innerHTML = "";
+      this.legendEl.appendChild(ul);
+    }
 
-      if (window.ResizeObserver) {
-        new ResizeObserver(() => drawTimeline()).observe(stage);
-      } else {
-        window.addEventListener('resize', drawTimeline);
+    draw() {
+      const rect = this.canvas.getBoundingClientRect();
+      const size = Math.max(140, Math.round(rect.width || 220));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (this.canvas.width !== size * dpr || this.canvas.height !== size * dpr) {
+        this.canvas.width = size * dpr;
+        this.canvas.height = size * dpr;
       }
 
-      function renderMeters(containerId, rows) {
-        const el = document.getElementById(containerId);
-        el.innerHTML = rows.map((r) => `
-          <div class="meter-item">
-            <div class="meter-head">
-              <span class="meter-name"><span class="swatch" style="background:${r.color};"></span>${r.label}</span>
-              <span class="meter-val">${fmtInt(r.count)} (${r.pct.toFixed(1)}%)</span>
-            </div>
-            <div class="meter-track">
-              <div class="meter-fill" style="width:${Math.min(100, Math.max(0, r.pct))}%;background:${r.color};"></div>
-            </div>
-          </div>
-        `).join('');
+      const ctx = this.ctx;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+
+      const cx = size / 2;
+      const cy = size / 2;
+      const outerR = size * 0.42;
+      const innerR = outerR * 0.50;
+      const borderCol = cssVar("--box-bg") || "#272c30";
+
+      const shownTotal = this.items.reduce((acc, it) => acc + (this.hidden.has(it.label) ? 0 : it.value), 0);
+      this.slices = [];
+
+      if (shownTotal <= 0) {
+        ctx.fillStyle = cssVar("--graphs-ticks") || "#b8c7ce";
+        ctx.font = "12px 'Source Sans 3', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("All slices hidden", cx, cy);
+        return;
       }
 
-      function render(data, sourceLabel) {
-        currentData = data;
-        const s = data.summary || {};
-        const n = data.node || {};
-        const t = data.types || {};
-        const rp = data.replies || {};
+      let startAngle = -Math.PI / 2;
+      this.items.forEach((it, idx) => {
+        if (this.hidden.has(it.label)) return;
+        const sweep = (it.value / shownTotal) * Math.PI * 2;
+        const endAngle = startAngle + sweep;
+        const midAngle = (startAngle + endAngle) * 0.5;
+        const offset = idx === this.hoverIdx ? 7 : 0;
+        const ox = Math.cos(midAngle) * offset;
+        const oy = Math.sin(midAngle) * offset;
 
-        document.getElementById('hud-source').textContent = `SOURCE: ${sourceLabel}`;
-        document.getElementById('updated-age').textContent = fmtAge(data.generated_at);
-        document.getElementById('updated-utc').textContent =
-          new Date((data.generated_at || 0) * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        ctx.beginPath();
+        ctx.arc(cx + ox, cy + oy, outerR, startAngle, endAngle);
+        ctx.arc(cx + ox, cy + oy, innerR, endAngle, startAngle, true);
+        ctx.closePath();
+        ctx.fillStyle = it.color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = borderCol;
+        ctx.stroke();
 
-        document.getElementById('kpi-total').textContent = fmtInt(s.total);
-        document.getElementById('kpi-qps').textContent = `${Number(s.frequency || 0).toFixed(2)} q/s`;
-        document.getElementById('kpi-unique').textContent = `${fmtInt(s.unique_domains)} unique domains queried`;
+        this.slices.push({ idx, item: it, startAngle, endAngle, cx, cy, innerR, outerR });
+        startAngle = endAngle;
+      });
+    }
 
-        document.getElementById('kpi-blocked').textContent = fmtInt(s.blocked);
-        document.getElementById('kpi-pct-pill').textContent = fmtPct(s.percent_blocked);
+    onPointerMove(e) {
+      const rect = this.canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      let hit = null;
 
-        document.getElementById('kpi-gravity').textContent = fmtInt(s.domains_being_blocked);
-        if (s.gravity_last_update) {
-          const gd = new Date(s.gravity_last_update * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
-          document.getElementById('kpi-gravity-upd').textContent = `Gravity synced ${gd}`;
+      for (const s of this.slices) {
+        const dx = x - s.cx;
+        const dy = y - s.cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < s.innerR || dist > s.outerR + 8) continue;
+        let ang = Math.atan2(dy, dx);
+        if (ang < -Math.PI / 2) ang += Math.PI * 2;
+        if (ang >= s.startAngle && ang <= s.endAngle) {
+          hit = s;
+          break;
         }
-
-        const nonBlocked = Math.max(1, (s.total || 0) - (s.blocked || 0));
-        const cacheEff = Math.min(100, ((s.cached || 0) / nonBlocked) * 100);
-        document.getElementById('kpi-cache-pct').textContent = fmtPct(cacheEff);
-        document.getElementById('kpi-cached').textContent = `${fmtInt(s.cached)} answered directly from cache`;
-
-        document.getElementById('kpi-forwarded').textContent = fmtInt(s.forwarded);
-
-        document.getElementById('kpi-clients').textContent = `${fmtInt(s.active_clients)} nodes`;
-        document.getElementById('kpi-temp').textContent = `${Number(n.cpu_temp_c || 0).toFixed(1)}°C`;
-        document.getElementById('kpi-health-sub').textContent =
-          `RAM ${Number(n.mem_used_pct || 0).toFixed(0)}% · /var/log ${Number(n.log_used_pct || 0).toFixed(0)}% · Up ${fmtUptime(n.uptime_sec)}`;
-
-        // Pipeline stacked bar
-        const denom = Math.max(1, (s.cached || 0) + (s.forwarded || 0) + (s.blocked || 0));
-        const pCached = ((s.cached || 0) / denom) * 100;
-        const pUnbound = ((s.forwarded || 0) / denom) * 100;
-        const pBlocked = ((s.blocked || 0) / denom) * 100;
-        document.getElementById('seg-cached').style.width = `${pCached.toFixed(2)}%`;
-        document.getElementById('seg-unbound').style.width = `${pUnbound.toFixed(2)}%`;
-        document.getElementById('seg-blocked').style.width = `${pBlocked.toFixed(2)}%`;
-
-        renderMeters('pipeline-meters', [
-          { label: 'Local Cache (RAM / Stale)', count: s.cached || 0, pct: pCached, color: '#00f0ff' },
-          { label: 'Unbound Recursive (Root/TLD)', count: s.forwarded || 0, pct: pUnbound, color: '#00ff66' },
-          { label: 'Gravity Sinkhole Blocked', count: s.blocked || 0, pct: pBlocked, color: '#ff5e73' },
-        ]);
-
-        const replyList = [
-          ['IP', rp.IP],
-          ['CNAME', rp.CNAME],
-          ['NODATA', rp.NODATA],
-          ['NXDOMAIN', rp.NXDOMAIN],
-          ['SERVFAIL', rp.SERVFAIL],
-        ];
-        document.getElementById('reply-pills').innerHTML =
-          replyList.map(([k, v]) => `<span class="stat-pill">${k}: <strong>${fmtInt(v)}</strong></span>`).join('') +
-          `<span class="stat-pill">LAN NODES: <strong>${fmtInt(s.active_clients)}</strong></span>`;
-
-        // Query Record Types
-        const typeTotal = Math.max(1, (t.A || 0) + (t.AAAA || 0) + (t.HTTPS || 0) + (t.SVCB || 0) + (t.PTR || 0) + (t.OTHER || 0));
-        renderMeters('type-meters', [
-          { label: 'A (IPv4 Address)', count: t.A || 0, pct: ((t.A || 0) / typeTotal) * 100, color: '#00f0ff' },
-          { label: 'AAAA (IPv6 Address)', count: t.AAAA || 0, pct: ((t.AAAA || 0) / typeTotal) * 100, color: '#00ff66' },
-          { label: 'HTTPS / SVCB', count: (t.HTTPS || 0) + (t.SVCB || 0), pct: (((t.HTTPS || 0) + (t.SVCB || 0)) / typeTotal) * 100, color: '#ffb700' },
-          { label: 'PTR (Reverse LAN)', count: t.PTR || 0, pct: ((t.PTR || 0) / typeTotal) * 100, color: '#a78bfa' },
-          { label: 'Other (SRV/SOA/TXT)', count: t.OTHER || 0, pct: ((t.OTHER || 0) / typeTotal) * 100, color: '#64748b' },
-        ]);
-
-        const svcs = [
-          ['PIHOLE-FTL', n.ftl_up],
-          ['UNBOUND DNSSEC', n.unbound_up],
-          ['LOG2RAM', n.log2ram_up],
-        ];
-        document.getElementById('service-pills').innerHTML = svcs
-          .map(([label, up]) => `<span class="svc-pill${up ? '' : ' down'}">${up ? '●' : '×'} ${label}: ${up ? 'UP' : 'DOWN'}</span>`)
-          .join('');
-        document.getElementById('node-pills').textContent =
-          `FTL ${n.ftl_up ? 'UP' : 'DOWN'} · UNBOUND ${n.unbound_up ? 'UP' : 'DOWN'} · LOG2RAM ${n.log2ram_up ? 'UP' : 'DOWN'}`;
-
-        drawTimeline();
       }
 
-      async function loadTelemetry() {
-        const btn = document.getElementById('refresh-btn');
-        btn.textContent = 'SYNCING...';
+      const nextHover = hit ? hit.idx : -1;
+      if (nextHover !== this.hoverIdx) {
+        this.hoverIdx = nextHover;
+        this.draw();
+      }
+
+      if (!hit) {
+        hideTooltip();
+        return;
+      }
+
+      const allTotal = this.items.reduce((a, b) => a + b.value, 0);
+      const shownTotal = this.items.reduce((a, b) => a + (this.hidden.has(b.label) ? 0 : b.value), 0);
+      const pctAll = allTotal > 0 ? ((hit.item.value * 100) / allTotal).toFixed(1) : "0.0";
+      const pctShown = shownTotal > 0 ? ((hit.item.value * 100) / shownTotal).toFixed(1) : "0.0";
+
+      showTooltip(
+        e.clientX,
+        e.clientY,
+        '<div class="tt-title">' + this.tooltipTitle + '</div>' +
+        '<div class="tt-row"><span class="tt-swatch" style="background:' + hit.item.color + '"></span><strong>' + hit.item.label + '</strong> (' + intl.format(hit.item.value) + ')</div>' +
+        '<div class="tt-row">&bull; ' + pctAll + '% of all data</div>' +
+        '<div class="tt-row">&bull; ' + pctShown + '% of shown items</div>'
+      );
+    }
+  }
+
+  const timeLineChart = new PiholeStackedBarChart("queryOverTimeChart", "reset-history-btn", "info-history-icon");
+  const clientsChart = new PiholeStackedBarChart("clientsChart", "reset-clients-btn", "info-clients-icon");
+  const queryTypePie = new PiholeDoughnutChart("queryTypePieChart", "query-types-legend", "Query type");
+  const upstreamPie = new PiholeDoughnutChart("forwardDestinationPieChart", "forward-destinations-legend", "Upstream server");
+
+  /* ========================================================================
+     Render Telemetry into Authentic Pi-hole Dashboard
+     ======================================================================== */
+  function renderAll(data, fromFallback) {
+    latestData = data;
+    const s = data.summary || {};
+    const n = data.node || {};
+    const history = Array.isArray(data.history) ? data.history : [];
+    const ch = Array.isArray(data.clients_history) ? data.clients_history : [];
+
+    // 1. Top 4 Iconic Small Boxes
+    document.getElementById("dns_queries").textContent = intl.format(s.total || 0);
+    document.getElementById("active_clients").textContent = intl.format(s.active_clients || 0);
+    document.getElementById("sb-active-clients").textContent = intl.format(s.active_clients || 0);
+    document.getElementById("blocked_queries").textContent = intl.format(s.blocked || 0);
+    document.getElementById("percent_blocked").textContent = Number(s.percent_blocked || 0).toFixed(1) + "%";
+    document.getElementById("unique_domains_footer").textContent = intl.format(s.unique_domains || 0) + " unique domains";
+    document.getElementById("gravity_size").textContent = intl.format(s.domains_being_blocked || 0);
+    const gravRel = formatRelative(s.gravity_last_update);
+    document.getElementById("gravity_updated_footer").textContent = s.gravity_last_update
+      ? "Lists updated " + gravRel
+      : "Gravity blocklists active";
+    if (s.gravity_last_update) {
+      document.getElementById("gravity_box").setAttribute(
+        "title",
+        "Lists updated " + gravRel + " (" + new Date(s.gravity_last_update * 1000).toLocaleString() + ")"
+      );
+    }
+
+    // 2. Sidebar Live Status Panel (matching footer.js verbatim)
+    const isUp = Boolean(n.ftl_up && n.unbound_up);
+    const sbStatus = document.getElementById("sb-status");
+    sbStatus.innerHTML =
+      '<svg class="' + (isUp ? "status-green" : "status-red") + '" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="6"/></svg>' +
+      '<span>' + (isUp ? "Active" : "Degraded") + '</span>';
+
+    const hdrDot = document.getElementById("header-live-dot");
+    hdrDot.style.background = isUp ? "var(--status-green)" : "var(--status-red)";
+
+    const freqInfo = formatFreq(s.frequency);
+    const sbFreq = document.getElementById("sb-freq");
+    sbFreq.title = freqInfo.title;
+    sbFreq.innerHTML =
+      '<svg class="status-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>' +
+      '<span>' + freqInfo.text + '</span>';
+
+    const l1 = Number(n.load_1 || 0);
+    const l5 = Number(n.load_5 || 0);
+    const l15 = Number(n.load_15 || 0);
+    const nprocs = Number(n.nprocs || 4);
+    const cpuColor = l1 > nprocs ? "status-red" : "status-green";
+    const sbCpu = document.getElementById("sb-cpu");
+    sbCpu.innerHTML =
+      '<svg class="' + cpuColor + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>' +
+      '<span>Load: ' + l1.toFixed(2) + ' / ' + l5.toFixed(2) + ' / ' + l15.toFixed(2) + '</span>';
+    sbCpu.title =
+      "CPU usage: " + Number(n.cpu_pct || 0).toFixed(1) + "% on " + nprocs + " cores" +
+      (n.procs ? " running " + n.procs + " processes" : "") +
+      " | Temp: " + Number(n.cpu_temp_c || 0).toFixed(1) + " °C";
+
+    const memPct = Number(n.mem_used_pct || 0);
+    const memColor = memPct > 75 ? "status-red" : "status-green";
+    const sbMem = document.getElementById("sb-memory");
+    sbMem.innerHTML =
+      '<svg class="' + memColor + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="10" x2="6" y2="14"/><line x1="10" y1="10" x2="10" y2="14"/><line x1="14" y1="10" x2="14" y2="14"/><line x1="18" y1="10" x2="18" y2="14"/></svg>' +
+      '<span>Memory usage: ' + memPct.toFixed(1) + '\u2009%</span>';
+    sbMem.title = "Memory: " + memPct.toFixed(1) + "% | /var/log tmpfs: " + Number(n.log_used_pct || 0).toFixed(1) + "% | Uptime: " + formatUptime(n.uptime_sec);
+
+    // Sidebar & Strip resolver health badges
+    document.getElementById("sb-unbound-badge").textContent = n.unbound_up ? "ON" : "DOWN";
+    document.getElementById("sb-log-badge").textContent = Number(n.log_used_pct || 0).toFixed(1) + "%";
+    document.getElementById("sb-temp-badge").textContent = Number(n.cpu_temp_c || 0).toFixed(1) + "°C";
+    document.getElementById("hb-ftl").classList.toggle("down", !n.ftl_up);
+    document.getElementById("hb-unbound").classList.toggle("down", !n.unbound_up);
+    document.getElementById("hb-log2ram").classList.toggle("down", !n.log2ram_up);
+    document.getElementById("hb-log-pct").textContent = Number(n.log_used_pct || 0).toFixed(1) + "%";
+    document.getElementById("hb-uptime").textContent = formatUptime(n.uptime_sec);
+
+    // 3. Draw Charts
+    redrawAllCharts();
+
+    // 4. Populate Bottom Striped Tables
+    const replies = data.replies || {};
+    const replyEntries = Object.entries(replies)
+      .filter(([, v]) => Number(v) > 0)
+      .sort((a, b) => Number(b[1]) - Number(a[1]));
+    const replySum = replyEntries.reduce((acc, [, v]) => acc + Number(v), 0) || 1;
+    const replyTbody = document.getElementById("replies-tbody");
+    replyTbody.innerHTML = replyEntries.map(([label, val]) => {
+      const pct = ((Number(val) * 100) / replySum);
+      const barCls = label === "NXDOMAIN" || label === "SERVFAIL" ? "queries-blocked" : "queries-permitted";
+      return (
+        "<tr>" +
+          "<td>" + label + "</td>" +
+          '<td class="num-col">' + intl.format(val) + "</td>" +
+          '<td class="bar-col" title="' + pct.toFixed(1) + '%"><div class="progress"><div class="progress-bar ' + barCls + '" style="width:' + Math.max(1.2, pct).toFixed(1) + '%"></div></div></td>' +
+        "</tr>"
+      );
+    }).join("") || '<tr><td colspan="3" style="text-align:center;">- No data -</td></tr>';
+
+    const clientsTbody = document.getElementById("clients-tbody");
+    if (ch.length > 0) {
+      const clientSums = ch.map((vec, idx) => ({
+        label: idx < 10 ? "Client #" + (idx + 1) : "Other clients",
+        color: THEME_COLORS[idx % THEME_COLORS.length],
+        count: vec.reduce((a, b) => a + (Number(b) || 0), 0)
+      })).filter((c) => c.count > 0);
+      const cTotal = clientSums.reduce((a, b) => a + b.count, 0) || 1;
+      clientsTbody.innerHTML = clientSums.slice(0, 10).map((c) => {
+        const pct = (c.count * 100) / cTotal;
+        return (
+          "<tr>" +
+            '<td><span class="client-dot" style="background:' + c.color + '"></span>' + c.label + "</td>" +
+            '<td class="num-col">' + intl.format(c.count) + "</td>" +
+            '<td class="bar-col" title="' + pct.toFixed(1) + '%"><div class="progress"><div class="progress-bar queries-permitted" style="width:' + Math.max(1.2, pct).toFixed(1) + '%"></div></div></td>' +
+          "</tr>"
+        );
+      }).join("");
+    } else {
+      clientsTbody.innerHTML = '<tr><td colspan="3" style="text-align:center;">Awaiting anonymized client series</td></tr>';
+    }
+
+    // 5. Sync Timestamps
+    const genTs = data.generated_at ? new Date(data.generated_at * 1000) : new Date();
+    const rel = formatRelative(data.generated_at);
+    document.getElementById("dd-sync-age").textContent = rel;
+    document.getElementById("footer-sync").textContent =
+      (fromFallback ? "Snapshot fallback · " : "Live Edge KV · ") +
+      "Last pushed " + genTs.toLocaleTimeString() + " (" + rel + ") · Auto-refresh every 60s";
+  }
+
+  function redrawAllCharts() {
+    if (!latestData) return;
+    const history = Array.isArray(latestData.history) ? latestData.history : [];
+    const timestamps = history.map((b) => b.t);
+
+    // Chart 1: Total queries (exact Pi-hole dataset stack order & CSS variable colors)
+    const allowedCol = cssVar("--allowed-color") || "#12b660";
+    const cachedCol = cssVar("--cached-color") || "#44649c";
+    const blockedCol = cssVar("--blocked-color") || "#822d21";
+    const otherCol = cssVar("--other-color") || "#969798";
+
+    timeLineChart.setData(timestamps, [
+      { label: "Other DNS Queries", color: otherCol, data: history.map((b) => Math.max(0, (b.total || 0) - ((b.blocked || 0) + (b.cached || 0) + (b.forwarded || 0)))) },
+      { label: "Blocked DNS Queries", color: blockedCol, data: history.map((b) => b.blocked || 0) },
+      { label: "Cached DNS Queries", color: cachedCol, data: history.map((b) => b.cached || 0) },
+      { label: "Forwarded DNS Queries", color: allowedCol, data: history.map((b) => b.forwarded || 0) }
+    ]);
+
+    // Chart 2: Client activity (anonymized top 10 + Other clients)
+    const ch = Array.isArray(latestData.clients_history) ? latestData.clients_history : [];
+    const clientsBox = document.getElementById("clients");
+    if (ch.length > 0) {
+      clientsBox.style.display = "";
+      clientsChart.setData(
+        timestamps,
+        ch.map((vec, idx) => ({
+          label: idx < 10 ? "Client #" + (idx + 1) : "Other clients",
+          color: THEME_COLORS[idx % THEME_COLORS.length],
+          data: vec
+        }))
+      );
+    } else {
+      clientsBox.style.display = "none";
+    }
+
+    // Chart 3: Query Types Doughnut
+    const qt = latestData.types || {};
+    const typeItems = [
+      { label: "A (IPv4)", value: Number(qt.A || 0), color: THEME_COLORS[0] },
+      { label: "AAAA (IPv6)", value: Number(qt.AAAA || 0), color: THEME_COLORS[1] },
+      { label: "HTTPS", value: Number(qt.HTTPS || 0), color: THEME_COLORS[2] },
+      { label: "PTR", value: Number(qt.PTR || 0), color: THEME_COLORS[3] },
+      { label: "SVCB", value: Number(qt.SVCB || 0), color: THEME_COLORS[4] },
+      { label: "OTHER", value: Number(qt.OTHER || 0), color: THEME_COLORS[5] }
+    ];
+    queryTypePie.setData(typeItems);
+
+    // Chart 4: Upstream Servers Doughnut
+    const up = latestData.upstreams || {};
+    const s = latestData.summary || {};
+    const hasUp = (up.cache || 0) + (up.blocklist || 0) + (up.unbound || 0) + (up.lan_rev || 0) + (up.other || 0) > 0;
+    const upItems = hasUp
+      ? [
+          { label: "cache", value: Number(up.cache || 0), color: THEME_COLORS[0] },
+          { label: "blocklist", value: Number(up.blocklist || 0), color: THEME_COLORS[1] },
+          { label: "localhost#5335 (Unbound)", value: Number(up.unbound || 0), color: THEME_COLORS[2] },
+          { label: "home.arpa#53 (LAN)", value: Number(up.lan_rev || 0), color: THEME_COLORS[3] },
+          { label: "other", value: Number(up.other || 0), color: THEME_COLORS[4] }
+        ]
+      : [
+          { label: "cache", value: Number(s.cached || 0), color: THEME_COLORS[0] },
+          { label: "blocklist", value: Number(s.blocked || 0), color: THEME_COLORS[1] },
+          { label: "localhost#5335 (Unbound)", value: Number(s.forwarded || 0), color: THEME_COLORS[2] }
+        ];
+    upstreamPie.setData(upItems);
+  }
+
+  /* Fetch Live Telemetry with Fallback */
+  async function loadTelemetry() {
+    try {
+      const resp = await fetch(API_URL, { cache: "no-store" });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const data = await resp.json();
+      if (!data || !data.summary) throw new Error("Malformed payload");
+      renderAll(data, false);
+    } catch (err) {
+      if (!latestData) {
         try {
-          const r = await fetch(`${API_URL}?t=${Date.now()}`, { cache: 'no-store' });
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          const data = await r.json();
-          render(data, 'CLOUDFLARE EDGE KV');
-        } catch (err) {
-          try {
-            const fb = await fetch(`${FALLBACK_URL}?t=${Date.now()}`, { cache: 'no-store' });
-            if (fb.ok) {
-              const data = await fb.json();
-              render(data, 'STATIC SNAPSHOT FALLBACK');
-            }
-          } catch (_) {}
-        } finally {
-          btn.textContent = 'REFRESH';
-        }
+          const fb = await fetch(FALLBACK_URL, { cache: "no-store" });
+          if (fb.ok) {
+            const data = await fb.json();
+            renderAll(data, true);
+          }
+        } catch (e2) {}
       }
+    }
+  }
 
-      document.getElementById('refresh-btn').addEventListener('click', loadTelemetry);
-      loadTelemetry();
-      setInterval(loadTelemetry, 60000);
-      setInterval(() => {
-        if (currentData && currentData.generated_at) {
-          document.getElementById('updated-age').textContent = fmtAge(currentData.generated_at);
-        }
-      }, 15000);
-    })();
-  </script>
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    hideTooltip();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(redrawAllCharts, 90);
+  });
+
+  loadTelemetry();
+  setInterval(() => {
+    if (!document.hidden) loadTelemetry();
+  }, REFRESH_MS);
+})();
+</script>
 </body>
 </html>

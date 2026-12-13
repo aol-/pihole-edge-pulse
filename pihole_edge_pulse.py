@@ -27,7 +27,19 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+
+
+def _assert_no_strings(obj: Any, path: str = "root") -> None:
+    """Guarantee zero string values exist anywhere in the exported telemetry tree."""
+    if isinstance(obj, str):
+        raise AssertionError(f"Zero-knowledge violation: unexpected string at {path}")
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            _assert_no_strings(v, f"{path}.{k}")
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            _assert_no_strings(item, f"{path}[{idx}]")
 
 
 def _int(val: Any, cap: int = 10**12) -> int:
@@ -116,7 +128,10 @@ class PiholeLocalClient:
             conn.close()
 
 
-def collect_node_health(log_mount: str = "/var/log") -> dict[str, Any]:
+def collect_node_health(
+    log_mount: str = "/var/log",
+    system_raw: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     def svc_active(unit: str) -> bool:
         try:
             r = subprocess.run(
@@ -147,6 +162,22 @@ def collect_node_health(log_mount: str = "/var/log") -> dict[str, Any]:
         except Exception:
             pass
 
+    load_1 = load_5 = load_15 = 0.0
+    if os.path.exists("/proc/loadavg"):
+        try:
+            with open("/proc/loadavg", "r", encoding="utf-8") as fh:
+                lparts = fh.read().split()
+                if len(lparts) >= 3:
+                    load_1 = _float(lparts[0], 999.0, 2)
+                    load_5 = _float(lparts[1], 999.0, 2)
+                    load_15 = _float(lparts[2], 999.0, 2)
+        except Exception:
+            pass
+
+    nprocs = _int(os.cpu_count() or 4, 256)
+    cpu_pct = 0.0
+    procs = 0
+
     mem_used_pct = 0.0
     if os.path.exists("/proc/meminfo"):
         try:
@@ -163,6 +194,28 @@ def collect_node_health(log_mount: str = "/var/log") -> dict[str, Any]:
         except Exception:
             pass
 
+    if isinstance(system_raw, dict):
+        sys_obj = system_raw.get("system") if isinstance(system_raw.get("system"), dict) else system_raw
+        if isinstance(sys_obj, dict):
+            procs = _int(sys_obj.get("procs"), 100000)
+            sys_cpu = sys_obj.get("cpu") if isinstance(sys_obj.get("cpu"), dict) else {}
+            if sys_cpu:
+                cpu_pct = _float(sys_cpu.get("%cpu"), 100.0, 1)
+                if sys_cpu.get("nprocs"):
+                    nprocs = _int(sys_cpu.get("nprocs"), 256)
+                load_obj = sys_cpu.get("load") if isinstance(sys_cpu.get("load"), dict) else {}
+                lraw = load_obj.get("raw") if isinstance(load_obj.get("raw"), list) else []
+                if len(lraw) >= 3:
+                    load_1 = _float(lraw[0], 999.0, 2)
+                    load_5 = _float(lraw[1], 999.0, 2)
+                    load_15 = _float(lraw[2], 999.0, 2)
+            sys_mem = sys_obj.get("memory") if isinstance(sys_obj.get("memory"), dict) else {}
+            ram_obj = sys_mem.get("ram") if isinstance(sys_mem.get("ram"), dict) else {}
+            if ram_obj.get("%used") is not None:
+                ram_pct = _float(ram_obj.get("%used"), 100.0, 1)
+                if ram_pct > 0.0:
+                    mem_used_pct = ram_pct
+
     log_used_pct = 0.0
     if os.path.exists(log_mount):
         try:
@@ -178,6 +231,12 @@ def collect_node_health(log_mount: str = "/var/log") -> dict[str, Any]:
         "log2ram_up": svc_active("log2ram"),
         "dnssec_recursive": True,
         "cpu_temp_c": cpu_temp_c,
+        "cpu_pct": cpu_pct,
+        "nprocs": nprocs,
+        "procs": procs,
+        "load_1": load_1,
+        "load_5": load_5,
+        "load_15": load_15,
         "mem_used_pct": mem_used_pct,
         "log_used_pct": log_used_pct,
         "uptime_sec": uptime_sec,
@@ -188,6 +247,8 @@ def build_sanitized_snapshot(
     summary_raw: dict[str, Any],
     history_raw: dict[str, Any],
     node_health: dict[str, Any],
+    clients_hist_raw: dict[str, Any] | None = None,
+    upstreams_raw: dict[str, Any] | None = None,
     now_ts: int | None = None,
 ) -> dict[str, Any]:
     """Construct a strict zero-knowledge numeric snapshot (no strings from DNS traffic)."""
@@ -227,15 +288,92 @@ def build_sanitized_snapshot(
             }
         )
 
-    return {
+    total_q = _int(q.get("total"))
+    blocked_q = _int(q.get("blocked"))
+    cached_q = _int(q.get("cached"))
+    forwarded_q = _int(q.get("forwarded"))
+
+    # Classify upstream counts locally and discard all upstream IPs/names
+    upstreams = {"cache": 0, "blocklist": 0, "unbound": 0, "lan_rev": 0, "other": 0}
+    up_list = upstreams_raw.get("upstreams") if isinstance(upstreams_raw, dict) and isinstance(upstreams_raw.get("upstreams"), list) else []
+    if up_list:
+        for item in up_list:
+            if not isinstance(item, dict):
+                continue
+            cnt = _int(item.get("count"))
+            if cnt <= 0:
+                continue
+            ip_s = str(item.get("ip") or "").strip().lower()
+            name_s = str(item.get("name") or "").strip().lower()
+            try:
+                port = int(item.get("port")) if item.get("port") is not None else -1
+            except (TypeError, ValueError):
+                port = -1
+            if ip_s == "blocklist" or name_s == "blocklist":
+                upstreams["blocklist"] += cnt
+            elif ip_s == "cache" or name_s == "cache":
+                upstreams["cache"] += cnt
+            elif port == 5335:
+                upstreams["unbound"] += cnt
+            elif port == 53:
+                upstreams["lan_rev"] += cnt
+            else:
+                upstreams["other"] += cnt
+    else:
+        upstreams = {
+            "cache": cached_q,
+            "blocklist": blocked_q,
+            "unbound": forwarded_q,
+            "lan_rev": 0,
+            "other": max(0, total_q - blocked_q - cached_q - forwarded_q),
+        }
+
+    # Build anonymized per-client 10-minute integer activity vectors (zero IPs/hostnames)
+    clients_history: list[list[int]] = []
+    if history and isinstance(clients_hist_raw, dict) and isinstance(clients_hist_raw.get("history"), list):
+        n_slots = len(history)
+        ts_index = {h["t"]: idx for idx, h in enumerate(history)}
+        per_client: dict[str, list[int]] = {}
+        for slot in clients_hist_raw["history"]:
+            if not isinstance(slot, dict):
+                continue
+            ts = _int(slot.get("timestamp"), 4 * 10**9)
+            idx = ts_index.get(ts)
+            if idx is None:
+                continue
+            data_map = slot.get("data")
+            if not isinstance(data_map, dict):
+                continue
+            for client_key, cnt in data_map.items():
+                val = _int(cnt, 10**8)
+                if val <= 0:
+                    continue
+                vec = per_client.get(client_key)
+                if vec is None:
+                    vec = [0] * n_slots
+                    per_client[client_key] = vec
+                vec[idx] += val
+        # Immediately discard all client_key strings; keep purely numeric vectors sorted by volume
+        vecs = [v for v in per_client.values() if sum(v) > 0]
+        vecs.sort(key=sum, reverse=True)
+        if len(vecs) <= 10:
+            clients_history = vecs
+        else:
+            other_vec = [0] * n_slots
+            for v in vecs[10:]:
+                for i in range(n_slots):
+                    other_vec[i] += v[i]
+            clients_history = vecs[:10] + ([other_vec] if sum(other_vec) > 0 else [])
+
+    snap = {
         "schema": 1,
         "generated_at": _int(now_ts if now_ts is not None else time.time(), 4 * 10**9),
         "summary": {
-            "total": _int(q.get("total")),
-            "blocked": _int(q.get("blocked")),
+            "total": total_q,
+            "blocked": blocked_q,
             "percent_blocked": _float(q.get("percent_blocked"), 100.0, 2),
-            "cached": _int(q.get("cached")),
-            "forwarded": _int(q.get("forwarded")),
+            "cached": cached_q,
+            "forwarded": forwarded_q,
             "unique_domains": _int(q.get("unique_domains")),
             "domains_being_blocked": _int(g.get("domains_being_blocked")),
             "active_clients": _int(c.get("active"), 10000),
@@ -258,9 +396,13 @@ def build_sanitized_snapshot(
             "SERVFAIL": _int(q_replies.get("SERVFAIL")),
             "OTHER": other_replies,
         },
+        "upstreams": upstreams,
         "node": node_health,
         "history": history,
+        "clients_history": clients_history,
     }
+    _assert_no_strings(snap)
+    return snap
 
 
 def push_to_edge(push_url: str, push_token: str, snapshot: dict[str, Any], timeout: float = 15.0) -> dict[str, Any]:
@@ -303,6 +445,24 @@ def run_selftest() -> int:
             {"timestamp": 1797173700, "total": 360, "blocked": 49, "cached": 289, "forwarded": 17},
         ]
     }
+    fake_clients_hist = {
+        "clients": {
+            "192.168.1.99": {"name": "secret-laptop.home.arpa", "total": 420},
+            "192.168.1.50": {"name": "pixel-phone.home.arpa", "total": 180},
+        },
+        "history": [
+            {"timestamp": 1797173100, "data": {"192.168.1.99": 200, "192.168.1.50": 80}},
+            {"timestamp": 1797173700, "data": {"192.168.1.99": 220, "192.168.1.50": 100}},
+        ],
+    }
+    fake_upstreams = {
+        "upstreams": [
+            {"ip": "blocklist", "name": "blocklist", "port": -1, "count": 18344},
+            {"ip": "cache", "name": "cache", "port": -1, "count": 64681},
+            {"ip": "127.0.0.1", "name": "localhost", "port": 5335, "count": 5644},
+            {"ip": "192.168.1.1", "name": "gateway.home.arpa", "port": 53, "count": 567},
+        ]
+    }
     snap = build_sanitized_snapshot(
         fake_summary,
         fake_history,
@@ -312,20 +472,32 @@ def run_selftest() -> int:
             "log2ram_up": True,
             "dnssec_recursive": True,
             "cpu_temp_c": 44.2,
-            "mem_used_pct": 16.5,
+            "cpu_pct": 1.2,
+            "nprocs": 4,
+            "procs": 118,
+            "load_1": 0.21,
+            "load_5": 0.14,
+            "load_15": 0.09,
+            "mem_used_pct": 8.9,
             "log_used_pct": 5.5,
             "uptime_sec": 432100,
         },
+        clients_hist_raw=fake_clients_hist,
+        upstreams_raw=fake_upstreams,
         now_ts=1797173705,
     )
+    _assert_no_strings(snap)
     encoded = json.dumps(snap)
-    assert "private-bank.example.com" not in encoded
-    assert "should-never-appear" not in encoded
-    assert "leak.test" not in encoded
+    for forbidden in ("private-bank.example.com", "should-never-appear", "leak.test", "192.168.1.99", "secret-laptop", "pixel-phone", "127.0.0.1", "gateway.home.arpa"):
+        assert forbidden not in encoded, f"Forbidden string leaked: {forbidden}"
     assert snap["summary"]["total"] == 89236
     assert snap["types"]["OTHER"] == 25
     assert snap["replies"]["OTHER"] == 170
+    assert snap["upstreams"]["unbound"] == 5644
+    assert snap["upstreams"]["lan_rev"] == 567
     assert len(snap["history"]) == 2
+    assert len(snap["clients_history"]) == 2
+    assert snap["clients_history"][0] == [200, 220]
     print(f"pihole-edge-pulse v{VERSION} selftest: OK ({len(encoded)} bytes, zero string leaks)")
     return 0
 
@@ -367,17 +539,41 @@ def main() -> int:
         print("ERROR: Pi-hole API authentication failed (no session SID returned).", file=sys.stderr)
         return 1
 
+    clients_hist_raw: dict[str, Any] | None = None
+    upstreams_raw: dict[str, Any] | None = None
+    system_raw: dict[str, Any] | None = None
     try:
         hdrs = {"X-FTL-SID": str(sid)}
         summary_raw = client.request_json("GET", "/api/stats/summary", headers=hdrs)
         history_raw = client.request_json("GET", "/api/history", headers=hdrs)
+        for endpoint, target in (
+            ("/api/history/clients", "clients"),
+            ("/api/stats/upstreams", "upstreams"),
+            ("/api/info/system", "system"),
+        ):
+            try:
+                res_obj = client.request_json("GET", endpoint, headers=hdrs)
+                if target == "clients":
+                    clients_hist_raw = res_obj
+                elif target == "upstreams":
+                    upstreams_raw = res_obj
+                else:
+                    system_raw = res_obj
+            except Exception:
+                pass
     finally:
         try:
             client.request_json("DELETE", "/api/auth", headers={"X-FTL-SID": str(sid)})
         except Exception:
             pass
 
-    snapshot = build_sanitized_snapshot(summary_raw, history_raw, collect_node_health())
+    snapshot = build_sanitized_snapshot(
+        summary_raw,
+        history_raw,
+        collect_node_health(system_raw=system_raw),
+        clients_hist_raw=clients_hist_raw,
+        upstreams_raw=upstreams_raw,
+    )
 
     if args.output_file:
         tmp_path = f"{args.output_file}.tmp"

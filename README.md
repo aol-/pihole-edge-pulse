@@ -1,6 +1,6 @@
 # Pi-hole Edge Pulse (`pihole-edge-pulse`)
 
-Zero-knowledge **Pi-hole v6 + Unbound** public telemetry exporter, schema-enforcing **Cloudflare Worker + KV** edge receiver, and interactive dark-terminal web dashboard.
+Zero-knowledge **Pi-hole v6 + Unbound** public telemetry exporter, schema-enforcing **Cloudflare Worker + KV** edge receiver, and pixel-faithful **Pi-hole v6 AdminLTE dashboard mirror** (Midnight dark & Starlight light skins).
 
 Publish live 24-hour DNS sinkhole graphs and aggregate counters to your website **without opening a single inbound port into your LAN or ever exporting a single domain name, client hostname, MAC address, or IP address**.
 
@@ -8,21 +8,22 @@ Publish live 24-hour DNS sinkhole graphs and aggregate counters to your website 
 
 ```text
 [Raspberry Pi / Pi-hole v6 + Unbound]
-   │  Local loopback API (/api/stats/summary + /api/history only)
-   │  Strict numeric allowlist filter (zero strings from DNS traffic)
+   │  Local loopback API (summary, history, anonymized client matrix, upstreams, system)
+   │  Strict numeric allowlist + recursive zero-string assertion (_assert_no_strings)
    ▼  Outbound HTTPS POST every 5 min (Bearer token auth)
 [Cloudflare Worker + KV]
-   │  Re-validates & reconstructs pure numeric JSON (< 48 KB cap)
+   │  Re-validates & reconstructs pure numeric JSON (< 96 KB cap)
    ▼  Cached edge GET (/api/sinkhole)
-[Static Dashboard (web/index.html)]
-   └─ Interactive 24h 10-min timeline, cache/recursive/blocked split,
-      query record types, reply codes, and node health telemetry
+[Pi-hole v6 AdminLTE Mirror (web/index.html)]
+   └─ Midnight & Starlight themes, collapsible status sidebar, 4 KPI boxes,
+      24h stacked Total Queries + anonymized Client Activity charts,
+      Query Types & Upstream Servers doughnuts, and striped frequency tables
 ```
 
 ## Privacy Guarantees
 
 - **Zero inbound network exposure:** Your Pi-hole host never accepts public connections; only a one-way outbound HTTPS `POST` leaves the Pi every 5 minutes.
-- **Zero browsing or LAN identity leakage:** Neither `/api/queries`, `/api/stats/top_domains`, nor `/api/stats/top_clients` is ever queried. Both the Python exporter and the Cloudflare Worker independently drop all non-allowlisted keys and coerce every field to bounded numbers or booleans.
+- **Zero browsing or LAN identity leakage:** Neither `/api/queries`, `/api/stats/top_domains`, nor `/api/stats/top_clients` is ever queried. Per-client timelines from `/api/history/clients` have all IP/MAC/hostname keys discarded on-device before being sorted purely as anonymous integer arrays (`Client #1`..`Client #10`), and `/api/stats/upstreams` is collapsed into fixed numeric buckets. Both the Python exporter (`_assert_no_strings`) and the Cloudflare Worker independently drop all non-allowlisted keys and guarantee zero string values leave the LAN.
 - **Session-safe FTL authentication:** Every run authenticates via `POST /api/auth` and unconditionally logs out via `DELETE /api/auth` in a `finally:` block so Pi-hole v6's concurrent session limit never fills.
 
 ## Quick Start
