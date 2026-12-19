@@ -1,21 +1,21 @@
 <!DOCTYPE html>
-<html lang="en" data-pihole-theme="dark">
+<html lang="en" data-pihole-theme="lcars">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pi-hole - pi.hole (Public Telemetry Mirror)</title>
-  <meta name="description" content="Public zero-knowledge Pi-hole v6 + Unbound recursive DNSSEC dashboard mirror on yuup.com — live 24-hour query graphs, anonymized client activity, query types, and upstream servers.">
-  <meta name="theme-color" content="#272c30">
+  <meta name="description" content="Public zero-knowledge Pi-hole v6 + Unbound recursive DNSSEC dashboard mirror on yuup.com — LCARS interface with live 24-hour query graphs, anonymized client activity, query types, and upstream servers.">
+  <meta name="theme-color" content="#000000">
   <link rel="canonical" href="https://yuup.com/sinkhole/">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 130'%3E%3Cpath fill='%2325d428' d='M37.4 40.1C21.2 38.4 4.8 26.2 3.6.2c25.2 0 38.6 14.9 39.9 38.5C48.3 10.4 70.6 13.7 70.6 13.7c1.1 16.1-12.1 25.8-27.1 26.6'/%3E%3Ccircle cx='45' cy='85' r='40' fill='%23f60d1a'/%3E%3Ccircle cx='45' cy='85' r='16' fill='%2396060c'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&family=Source+Sans+3:wght@300;400;600;700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet">
   <script>
     (function applySavedTheme() {
       try {
-        const saved = localStorage.getItem('pihole_mirror_theme');
-        if (saved === 'light' || saved === 'dark') {
+        const saved = localStorage.getItem('pihole_mirror_theme_v2');
+        if (saved === 'lcars' || saved === 'dark' || saved === 'light') {
           document.documentElement.setAttribute('data-pihole-theme', saved);
         }
       } catch (e) {}
@@ -23,11 +23,13 @@
   </script>
   <style>
     /* ========================================================================
-       Pi-hole v6 AdminLTE Authentic Skin Tokens (Midnight Dark & Starlight Light)
+       Pi-hole v6 Authentic Skin Tokens (Star Trek LCARS, Midnight Dark, Starlight Light)
        ======================================================================== */
     :root,
     html[data-pihole-theme="dark"] {
       color-scheme: dark;
+      --sidebar-width: 230px;
+      --chart-font: 'Source Sans 3', 'Helvetica Neue', sans-serif;
       --content-bg: #353c42;
       --surface-bg: #272c30;
       --sidebar-bg: #272c30;
@@ -90,6 +92,8 @@
 
     html[data-pihole-theme="light"] {
       color-scheme: light;
+      --sidebar-width: 230px;
+      --chart-font: 'Source Sans 3', 'Helvetica Neue', sans-serif;
       --content-bg: #ecf0f5;
       --surface-bg: #ffffff;
       --sidebar-bg: #222d32;
@@ -148,6 +152,74 @@
       --accent-blue: #3c8dbc;
       --tooltip-bg: rgba(24, 28, 32, 0.92);
       --tooltip-border: rgba(255, 255, 255, 0.15);
+    }
+
+    html[data-pihole-theme="lcars"] {
+      color-scheme: dark;
+      --sidebar-width: 230px;
+      --chart-font: 'Antonio', 'Oswald', 'Roboto Condensed', sans-serif;
+      --content-bg: #000000;
+      --surface-bg: #000000;
+      --sidebar-bg: #000000;
+      --sidebar-header-bg: #000000;
+      --sidebar-header-text: transparent;
+      --sidebar-hover-bg: #88bbff;
+      --sidebar-link: #000000;
+      --sidebar-link-active: #000000;
+      --navbar-bg: transparent;
+      --navbar-logo-bg: transparent;
+      --navbar-logo-hover: transparent;
+      --navbar-text: #000000;
+      --navbar-text-hover: #ffffff;
+      --navbar-border: transparent;
+      --text: #aabbcc;
+      --text-strong: #ffffff;
+      --text-muted: #76808a;
+      --link: #4488ff;
+      --link-hover: #eeddaa;
+      --box-bg: #111111;
+      --box-border: transparent;
+      --box-top-border: transparent;
+      --box-divider: transparent;
+      --table-odd: rgba(80, 80, 80, 0.10);
+      --table-hover: rgba(68, 136, 255, 0.14);
+      --table-border: transparent;
+      --progress-bg: #222222;
+      --btn-default-bg: #aabbcc;
+      --btn-default-border: transparent;
+      --btn-default-text: #000000;
+      --code-bg: #aabbcc;
+      --code-text: #000000;
+      --dropdown-bg: #111111;
+      --dropdown-header-bg: #000000;
+      --dropdown-body-bg: #181818;
+      --callout-bg: #111111;
+      --callout-border: #4488ff;
+
+      /* Pi-hole LCARS Small-Box Colors (AdminLTE vibrant fills + black text) */
+      --box-aqua: #00c0ef;
+      --box-red: #dd4b39;
+      --box-yellow: #f39c12;
+      --box-green: #00a65a;
+
+      /* Pi-hole LCARS Stacked Bar Colors (lcars.css lines 15-18) */
+      --allowed-color: #007733;
+      --blocked-color: #dd4433;
+      --cached-color: #77bbff;
+      --other-color: #eeccaa;
+
+      --graphs-grid: #202429;
+      --graphs-ticks: #aabbcc;
+      --status-green: #23c027;
+      --status-red: #f60d1a;
+      --status-orange: #ffa500;
+      --accent-blue: #4488ff;
+      --tooltip-bg: rgba(12, 16, 22, 0.96);
+      --tooltip-border: #4488ff;
+    }
+
+    body.sidebar-collapse {
+      --sidebar-width: 50px;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -720,6 +792,15 @@
       height: 68px;
       display: block;
     }
+    .icon-vulcan-salute {
+      display: none !important;
+    }
+    html[data-pihole-theme="lcars"] .icon-hand-stop {
+      display: none !important;
+    }
+    html[data-pihole-theme="lcars"] .icon-vulcan-salute {
+      display: block !important;
+    }
     .small-box:hover .icon {
       transform: scale(1.08);
     }
@@ -1150,6 +1231,672 @@
         font-size: 30px;
       }
     }
+
+    /* ========================================================================
+       Pi-hole v6 Official Star Trek LCARS Overrides (lcars.css)
+       ======================================================================== */
+    html[data-pihole-theme="lcars"],
+    html[data-pihole-theme="lcars"] body {
+      background: #000000;
+      color: var(--text);
+      font-family: 'Antonio', 'Oswald', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+      font-size: 17px;
+      line-height: 1.38;
+    }
+
+    html[data-pihole-theme="lcars"] h1,
+    html[data-pihole-theme="lcars"] h2,
+    html[data-pihole-theme="lcars"] h3,
+    html[data-pihole-theme="lcars"] h4,
+    html[data-pihole-theme="lcars"] .box-title,
+    html[data-pihole-theme="lcars"] th,
+    html[data-pihole-theme="lcars"] .main-header,
+    html[data-pihole-theme="lcars"] .sidebar,
+    html[data-pihole-theme="lcars"] .main-footer,
+    html[data-pihole-theme="lcars"] .btn-xs {
+      font-family: 'Antonio', 'Oswald', 'Roboto Condensed', sans-serif;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    html[data-pihole-theme="lcars"] code {
+      font-family: 'Ubuntu Mono', Consolas, 'Courier New', monospace;
+      color: #000000;
+      background-color: var(--text);
+      border-radius: 4px;
+      padding: 1px 4px;
+    }
+
+    html[data-pihole-theme="lcars"] .wrapper {
+      padding: 0 5px;
+      background: #000000;
+    }
+
+    /* Top Sweeping LCARS Header Elbow */
+    html[data-pihole-theme="lcars"] .main-header {
+      position: relative;
+      height: 75px;
+      padding-bottom: 25px;
+      box-shadow: none;
+      background: #48f;
+      background-image:
+        linear-gradient(to right, #48f 300px, #000 300px),
+        linear-gradient(
+          to left,
+          #48f 396px,
+          #000 396px,
+          #000 400px,
+          #48f 400px,
+          #48f 716px,
+          #000 716px,
+          #000 720px,
+          #8bf 720px,
+          #8bf 770px,
+          #000 770px
+        );
+      background-size: 304px 100%, 774px 100%;
+      background-repeat: no-repeat;
+      background-position: 0 0, 100% 0;
+      border-radius: 0 0 0 min(75px, var(--sidebar-width));
+    }
+
+    html[data-pihole-theme="lcars"] .main-header .logo {
+      background: transparent !important;
+      border-right: none;
+      color: #000000;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      height: 50px;
+      line-height: 50px;
+    }
+    html[data-pihole-theme="lcars"] .main-header .logo:hover {
+      background: transparent !important;
+      color: #ffffff;
+    }
+
+    html[data-pihole-theme="lcars"] .main-header .navbar {
+      position: relative;
+      height: 50px;
+      background: transparent;
+      background-image: linear-gradient(#000 36px, transparent 36px);
+      padding-right: 0;
+    }
+    html[data-pihole-theme="lcars"] .main-header .navbar::after {
+      content: "";
+      display: block;
+      width: 100%;
+      height: 25px;
+      background: #000000;
+      border-radius: 0 0 0 25px;
+      position: absolute;
+      left: 0;
+      bottom: -10px;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    html[data-pihole-theme="lcars"] .sidebar-toggle-btn {
+      color: #ffffff;
+      height: 36px;
+      align-self: flex-start;
+      position: relative;
+      z-index: 3;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-toggle-btn:hover {
+      color: #48f;
+      background: transparent;
+    }
+
+    html[data-pihole-theme="lcars"] .navbar-custom-menu {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: -6px;
+      height: auto;
+      width: 396px;
+      background: #48f;
+      padding: 0 12px;
+      justify-content: space-between;
+      gap: 4px;
+      z-index: 4;
+    }
+
+    html[data-pihole-theme="lcars"] .navbar-host {
+      color: #000000;
+      font-size: 14px;
+      padding: 0 4px;
+    }
+    html[data-pihole-theme="lcars"] .navbar-host code {
+      background: none;
+      color: #cce6ff;
+      font-family: inherit;
+      font-size: inherit;
+      padding: 0;
+    }
+
+    html[data-pihole-theme="lcars"] .mirror-pill {
+      background: #000000;
+      color: #cce6ff;
+      border: 0;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.03em;
+      padding: 2px 8px;
+    }
+    html[data-pihole-theme="lcars"] .mirror-pill:hover {
+      background: #182232;
+      color: #ffffff;
+    }
+
+    html[data-pihole-theme="lcars"] .nav-action {
+      color: #000000;
+      height: 38px;
+      padding: 0 7px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    html[data-pihole-theme="lcars"] .nav-action:hover {
+      background: transparent;
+      color: #ffffff;
+    }
+
+    html[data-pihole-theme="lcars"] .user-menu {
+      height: 38px;
+      display: flex;
+      align-items: center;
+    }
+    html[data-pihole-theme="lcars"] .user-dropdown {
+      top: 46px;
+      background: #111111;
+      border: 3px solid #4488ff;
+      border-radius: 8px;
+      text-transform: none;
+      font-weight: 400;
+      box-shadow: 0 0 0 2000vmax rgba(0, 0, 0, 0.55);
+    }
+    html[data-pihole-theme="lcars"] .user-header {
+      background: #000000;
+    }
+    html[data-pihole-theme="lcars"] .user-body {
+      background: #181818;
+      border-bottom-color: #222;
+    }
+    html[data-pihole-theme="lcars"] .user-footer a {
+      color: var(--text);
+      font-size: 15px;
+    }
+    html[data-pihole-theme="lcars"] .user-footer a:hover {
+      background: #000000;
+      color: #ffffff;
+    }
+
+    /* Animated Starfleet Stardate Telemetry Numbers in LCARS Top Channel */
+    @keyframes lcarsLetters {
+      0%   { color: transparent; }
+      15%  { color: #cce6ff; }
+      40%  { color: #cce6ff; }
+      45%  { color: #eda; }
+      55%  { color: #eda; }
+      60%  { color: #04f; }
+      90%  { color: #04f; }
+      95%  { color: transparent; }
+      100% { color: transparent; }
+    }
+    @media (min-width: 1120px) {
+      html[data-pihole-theme="lcars"] .main-header .navbar::before {
+        content: "1966 \a0\a0 1969 \a0 1987 \a0 1994 \a0 0047 \a0 1979 \a0\a0 1982 \a0\a0 1984 \a0 1986 \a0\a0 1989 \a0\a0 1991";
+        position: absolute;
+        right: 406px;
+        top: 1px;
+        font-size: 12px;
+        line-height: 1;
+        letter-spacing: 0.04em;
+        animation: lcarsLetters 8s infinite;
+        animation-delay: 0s;
+        color: transparent;
+        z-index: 2;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      html[data-pihole-theme="lcars"] .navbar-custom-menu::before {
+        content: "3001 \a0\a0 1976 \a0\a0 114 \a0\a0 100 \a0\a0 119 \a0\a0 101 \a0\a0 98 \a0 9980 \a0 2009 \a0 1007 \a0 1970";
+        position: absolute;
+        right: 406px;
+        top: 14px;
+        font-size: 12px;
+        line-height: 1;
+        letter-spacing: 0.04em;
+        animation: lcarsLetters 7s infinite;
+        animation-delay: 1s;
+        color: transparent;
+        z-index: 2;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      html[data-pihole-theme="lcars"] .navbar-custom-menu::after {
+        content: "6979 \a0 8004 \a0 1999 \a0\a0 321 \a0\a0 6751 \a0 5432 \a0 1500 \a0\a0 2012 \a0 2047 \a0\a0 1910 \a0 2512";
+        position: absolute;
+        right: 406px;
+        top: 27px;
+        font-size: 12px;
+        line-height: 1;
+        letter-spacing: 0.04em;
+        animation: lcarsLetters 6s infinite;
+        animation-delay: 2s;
+        color: transparent;
+        z-index: 2;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+    }
+
+    /* Left LCARS Sidebar + Ice-Blue Cap + Color-Coded Touch-Pads + Bottom Elbow */
+    html[data-pihole-theme="lcars"] .main-sidebar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: calc(var(--sidebar-width) + 5px);
+      padding: 79px 0 0 5px;
+      background: #000000;
+      border-right: none;
+      overflow: visible;
+      z-index: 2;
+    }
+    html[data-pihole-theme="lcars"] .main-sidebar::after {
+      content: "";
+      display: block;
+      position: absolute;
+      width: var(--sidebar-width);
+      top: 150px;
+      bottom: 20px;
+      left: 5px;
+      background: #cce6ff;
+      background-image: linear-gradient(
+        to top,
+        #cce6ff 200px,
+        #000 200px,
+        #000 204px,
+        #48f 204px,
+        #48f 270px,
+        #000 270px,
+        #000 274px,
+        transparent 274px
+      );
+      background-repeat: no-repeat;
+      background-position: bottom;
+      border-radius: 0 0 0 min(90px, var(--sidebar-width));
+      transition: all 0.25s ease-in-out;
+      z-index: 0;
+      pointer-events: none;
+    }
+    html[data-pihole-theme="lcars"] .sidebar {
+      position: relative;
+      z-index: 1;
+      padding: 0 0 4px;
+      background: #000000;
+    }
+
+    html[data-pihole-theme="lcars"] .user-panel {
+      background: #cce6ff;
+      border-radius: 75px 0 0 0;
+      padding: 24px 10px 20px;
+      border-bottom: none;
+      color: #000000;
+      gap: 9px;
+    }
+    html[data-pihole-theme="lcars"] .user-panel .image {
+      padding-top: 10px;
+    }
+    html[data-pihole-theme="lcars"] .user-panel .info,
+    html[data-pihole-theme="lcars"] .user-panel .info p {
+      color: #000000;
+      font-weight: 700;
+      font-size: 13.5px;
+      line-height: 1.4;
+    }
+    html[data-pihole-theme="lcars"] .user-panel .info p {
+      font-size: 16px;
+      margin-bottom: 2px;
+    }
+    html[data-pihole-theme="lcars"] .user-panel .stat-line svg {
+      filter: drop-shadow(0 0 1px #ffffff);
+    }
+
+    html[data-pihole-theme="lcars"] .sidebar-menu > li.header {
+      margin: 0;
+      padding: 0;
+      height: 0;
+      font-size: 0;
+      color: transparent;
+      background: transparent;
+    }
+
+    /* Official Pi-hole LCARS Menu Group Palette (lcars.css lines 868-902) */
+    html[data-pihole-theme="lcars"] .sidebar-menu > li {
+      --normal-color: #48f;
+      --backlit-color: #bdf;
+      --darken-color: #8bf;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li.menu-main {
+      --normal-color: #26f;
+      --backlit-color: #8bf;
+      --darken-color: #59f;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li.menu-analysis {
+      --normal-color: #48f;
+      --backlit-color: #bdf;
+      --darken-color: #8bf;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li.menu-group {
+      --normal-color: #8bf;
+      --backlit-color: #bdf;
+      --darken-color: #8bf;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li.menu-dns {
+      --normal-color: #eca;
+      --backlit-color: #fdb;
+      --darken-color: #eca;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li.menu-system {
+      --normal-color: #e97;
+      --backlit-color: #fb9;
+      --darken-color: #e97;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li.menu-donate {
+      --normal-color: #d67;
+      --backlit-color: #e89;
+      --darken-color: #d67;
+    }
+
+    html[data-pihole-theme="lcars"] .sidebar-menu > li > a {
+      margin: 4px 0 0;
+      padding: 22px 14px 5px 12px;
+      background: var(--normal-color);
+      color: #000000;
+      border-left: none;
+      font-size: 16px;
+      font-weight: 700;
+      justify-content: flex-end;
+      text-align: right;
+      position: relative;
+      gap: 8px;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li > a > svg {
+      display: none;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li > a .sb-badge {
+      order: -1;
+      background-color: rgba(0, 0, 0, 0.72);
+      color: #ffffff;
+      border-radius: 6px;
+      font-size: 11px;
+      padding: 1px 7px;
+      margin-right: auto;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li > a .sb-badge.bg-green-badge {
+      background-color: #007733;
+      color: #ffffff;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li.active > a {
+      background-color: #ffffff;
+      color: #000000;
+      border-left: none;
+    }
+    html[data-pihole-theme="lcars"] .sidebar-menu > li:hover > a,
+    html[data-pihole-theme="lcars"] .sidebar-menu > li > a:focus {
+      background-color: var(--backlit-color);
+      box-shadow: inset 0 0 20px var(--darken-color);
+      color: #000000;
+      border-left: none;
+    }
+
+    html[data-pihole-theme="lcars"] body.sidebar-collapse .user-panel {
+      border-radius: 36px 0 0 0;
+      padding: 14px 6px;
+    }
+    html[data-pihole-theme="lcars"] body.sidebar-collapse .sidebar-menu > li > a {
+      padding: 14px 0;
+      justify-content: center;
+      text-align: center;
+    }
+    html[data-pihole-theme="lcars"] body.sidebar-collapse .sidebar-menu > li > a > svg {
+      display: block;
+    }
+
+    /* LCARS Upper Content Beam & Concave Inner Corner */
+    html[data-pihole-theme="lcars"] .content-wrapper {
+      margin-top: 0;
+      margin-left: calc(var(--sidebar-width) + 5px);
+      background-color: #000000;
+      background-image:
+        linear-gradient(to left, #000 4px, #cce6ff 4px),
+        linear-gradient(
+          to left,
+          #48f 396px,
+          #000 396px,
+          #000 400px,
+          #48f 400px,
+          #48f 716px,
+          #000 716px,
+          #000 720px,
+          #04f 720px,
+          #05f,
+          #04f 770px,
+          #000 770px
+        ),
+        linear-gradient(#48f, #48f);
+      background-size:
+        max(0px, calc(304px - var(--sidebar-width))) 50px,
+        774px 50px,
+        100% 50px;
+      background-position: 0 4px, 100% 4px, 0 4px;
+      background-repeat: no-repeat;
+    }
+    html[data-pihole-theme="lcars"] body.sidebar-collapse .content-wrapper {
+      margin-left: 55px;
+    }
+
+    html[data-pihole-theme="lcars"] .content {
+      margin-top: 20px;
+      background: #000000;
+      padding: 20px 12px 24px 20px;
+      border-radius: 25px 0 0 0;
+      max-width: none;
+    }
+
+    /* LCARS Stat Boxes (Black Antonio Text on Vibrant AdminLTE Fills + Rounded 8px) */
+    html[data-pihole-theme="lcars"] .small-box {
+      border-radius: 8px;
+      color: #000000 !important;
+      box-shadow: none;
+    }
+    html[data-pihole-theme="lcars"] .small-box p {
+      color: #000000;
+      font-size: 16px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    html[data-pihole-theme="lcars"] .small-box h3.statistic {
+      color: #000000;
+      font-size: 40px;
+      font-weight: 700;
+    }
+    html[data-pihole-theme="lcars"] .small-box > .small-box-footer {
+      color: rgba(0, 0, 0, 0.56);
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      justify-content: flex-end;
+      padding: 4px 10px;
+    }
+    html[data-pihole-theme="lcars"] .small-box > .small-box-footer:hover {
+      color: #000000;
+    }
+
+    /* LCARS Panels, Tables, Buttons & Privacy Strip */
+    html[data-pihole-theme="lcars"] .box {
+      background: #111111;
+      border: none;
+      border-radius: 12px;
+      box-shadow: none;
+    }
+    html[data-pihole-theme="lcars"] .box-header.with-border {
+      border-bottom: none;
+      padding: 12px 14px 6px;
+    }
+    html[data-pihole-theme="lcars"] .box-title {
+      font-size: 20px;
+      color: var(--text);
+      letter-spacing: 0.03em;
+    }
+    html[data-pihole-theme="lcars"] .btn-xs {
+      border-radius: 14px;
+      padding: 3px 12px;
+      background-color: var(--text);
+      color: #000000;
+      border: none;
+      font-size: 13px;
+    }
+    html[data-pihole-theme="lcars"] .btn-xs:hover {
+      background-color: #4488ff;
+      color: #000000;
+      filter: none;
+    }
+
+    html[data-pihole-theme="lcars"] table.pihole-table {
+      font-size: 15.5px;
+    }
+    html[data-pihole-theme="lcars"] table.pihole-table th,
+    html[data-pihole-theme="lcars"] table.pihole-table td {
+      border: none;
+      padding: 8px 6px;
+    }
+    html[data-pihole-theme="lcars"] table.pihole-table thead th {
+      color: #ffffff;
+      letter-spacing: 0.03em;
+    }
+    html[data-pihole-theme="lcars"] .chart-legend li {
+      font-size: 15px;
+    }
+    html[data-pihole-theme="lcars"] .legend-pct {
+      font-size: 14px;
+      color: var(--text);
+    }
+
+    html[data-pihole-theme="lcars"] .callout {
+      border-radius: 12px;
+      border: none;
+      border-left: 5px solid #4488ff;
+      background: #111111;
+    }
+    html[data-pihole-theme="lcars"] .privacy-strip {
+      border-radius: 12px;
+      border: none;
+      background: #111111;
+      font-size: 14.5px;
+    }
+    html[data-pihole-theme="lcars"] .hb-pill {
+      background: #000000;
+      border: 1px solid #2b3440;
+      border-radius: 10px;
+      font-size: 13px;
+      text-transform: uppercase;
+    }
+
+    /* LCARS Bottom Sweeping Ice-Blue Footer Beam */
+    html[data-pihole-theme="lcars"] .main-footer {
+      position: relative;
+      margin-left: calc(var(--sidebar-width) + 5px);
+      padding: 46px 16px 32px;
+      background: #cce6ff;
+      background-image: linear-gradient(transparent calc(100% - 20px), #000 calc(100% - 20px));
+      border: none;
+      color: #000000;
+      font-size: 15px;
+      z-index: 1;
+    }
+    html[data-pihole-theme="lcars"] body.sidebar-collapse .main-footer {
+      margin-left: 55px;
+    }
+    html[data-pihole-theme="lcars"] .main-footer::before {
+      content: "";
+      height: 35px;
+      background: #000000;
+      border-radius: 0 0 0 35px;
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: -1;
+    }
+    html[data-pihole-theme="lcars"] .main-footer a {
+      color: #0044ff;
+    }
+    html[data-pihole-theme="lcars"] .main-footer a:hover {
+      color: #000000;
+    }
+    html[data-pihole-theme="lcars"] .version-list,
+    html[data-pihole-theme="lcars"] .version-list strong,
+    html[data-pihole-theme="lcars"] .footer-sync {
+      color: #000000;
+      font-size: 14px;
+    }
+
+    /* Mobile Responsive LCARS Adjustments */
+    @media (max-width: 767px) {
+      html[data-pihole-theme="lcars"] .wrapper {
+        padding: 0;
+      }
+      html[data-pihole-theme="lcars"] .main-header {
+        border-radius: 0;
+        background-image: linear-gradient(to right, #000 4px, #8bf 4px);
+        background-size: 100% 100%;
+        background-position: 140px 0;
+      }
+      html[data-pihole-theme="lcars"] .main-header .logo {
+        width: 112px;
+        font-size: 20px;
+      }
+      html[data-pihole-theme="lcars"] .navbar-custom-menu {
+        width: auto;
+        background: transparent;
+        padding: 0 6px;
+        bottom: 0;
+      }
+      html[data-pihole-theme="lcars"] .nav-action {
+        color: #ffffff;
+      }
+      html[data-pihole-theme="lcars"] .main-sidebar {
+        position: fixed;
+        top: 50px;
+        bottom: 0;
+        padding: 0;
+        width: 230px !important;
+        overflow-y: auto;
+        z-index: 1040;
+      }
+      html[data-pihole-theme="lcars"] .main-sidebar::after {
+        display: none;
+      }
+      html[data-pihole-theme="lcars"] .user-panel {
+        border-radius: 0;
+      }
+      html[data-pihole-theme="lcars"] .content-wrapper,
+      html[data-pihole-theme="lcars"] .main-footer,
+      html[data-pihole-theme="lcars"] body.sidebar-collapse .content-wrapper,
+      html[data-pihole-theme="lcars"] body.sidebar-collapse .main-footer {
+        margin-left: 0;
+      }
+      html[data-pihole-theme="lcars"] .content {
+        border-radius: 18px 0 0 0;
+        padding: 16px 12px 20px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1181,7 +1928,7 @@
           <span>PUBLIC MIRROR</span>
         </button>
 
-        <button type="button" class="nav-action" id="theme-toggle-btn" title="Switch between Pi-hole Midnight (Dark) and Starlight (Light)">
+        <button type="button" class="nav-action" id="theme-toggle-btn" title="Cycle Pi-hole theme: LCARS, Midnight (Dark), Starlight (Light)">
           <svg id="theme-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="5"></circle>
             <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
@@ -1189,7 +1936,7 @@
             <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
             <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
           </svg>
-          <span id="theme-toggle-label">Midnight</span>
+          <span id="theme-toggle-label">LCARS</span>
         </button>
 
         <a href="https://yuup.com/" class="nav-action" id="yuup-return-top" title="Return to yuup.com">
@@ -1286,13 +2033,13 @@
 
       <ul class="sidebar-menu">
         <li class="header">Main</li>
-        <li class="active">
+        <li class="menu-main active">
           <a href="#top" title="Dashboard">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             <span class="menu-label">Dashboard</span>
           </a>
         </li>
-        <li>
+        <li class="menu-main">
           <a href="#privacy-callout" id="sb-query-log-link" title="Query Log (Redacted in Public Mirror)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
             <span class="menu-label">Query Log</span>
@@ -1301,26 +2048,26 @@
         </li>
 
         <li class="header">Dashboard Graphs</li>
-        <li>
+        <li class="menu-analysis">
           <a href="#queries-over-time" title="Total queries (24h)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
             <span class="menu-label">Total Queries</span>
           </a>
         </li>
-        <li>
+        <li class="menu-analysis">
           <a href="#clients" title="Client activity (anonymized)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             <span class="menu-label">Client Activity</span>
             <span class="sb-badge" id="sb-active-clients">--</span>
           </a>
         </li>
-        <li>
+        <li class="menu-group">
           <a href="#query-types-pie" title="Query Types &amp; Upstream Servers">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
             <span class="menu-label">Query &amp; Upstream</span>
           </a>
         </li>
-        <li>
+        <li class="menu-group">
           <a href="#bottom-tables" title="DNS Replies &amp; Top Clients">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
             <span class="menu-label">Replies &amp; Nodes</span>
@@ -1328,21 +2075,21 @@
         </li>
 
         <li class="header">Local Resolver</li>
-        <li>
+        <li class="menu-dns">
           <a href="#privacy-strip" title="Unbound Recursive DNSSEC">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             <span class="menu-label">Unbound DNSSEC</span>
             <span class="sb-badge bg-green-badge" id="sb-unbound-badge">ON</span>
           </a>
         </li>
-        <li>
+        <li class="menu-dns">
           <a href="#privacy-strip" title="log2ram /var/log usage">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
             <span class="menu-label">log2ram tmpfs</span>
             <span class="sb-badge" id="sb-log-badge">--%</span>
           </a>
         </li>
-        <li>
+        <li class="menu-system">
           <a href="#privacy-strip" title="Raspberry Pi CPU temperature">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
             <span class="menu-label">Pi 4B Temp</span>
@@ -1357,7 +2104,7 @@
             <span class="menu-label">Donate to Pi-hole</span>
           </a>
         </li>
-        <li>
+        <li class="menu-system">
           <a href="https://yuup.com/" id="yuup-return-sb" title="Return to yuup.com">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
             <span class="menu-label">Return to yuup.com</span>
@@ -1407,11 +2154,15 @@
             <h3 class="statistic"><span id="blocked_queries">---</span></h3>
           </div>
           <div class="icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="icon-hand-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/>
               <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/>
               <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/>
               <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+            </svg>
+            <!-- Official Pi-hole LCARS Vulcan Salute Easter Egg -->
+            <svg class="icon-vulcan-salute" viewBox="0 0 512 512" fill="currentColor">
+              <path d="M96.1 66.8c-16.5 4.4-26.2 21.4-21.8 37.9L114.6 255l-50-45.6c-12.5-11.4-31.9-10.5-43.3 2s-10.5 31.9 2 43.3l116.4 106.2c26.2 23.9 60.4 37.1 95.8 37.1h46.5c65.3 0 120.2-48.8 128-113.6l24.5-204.3c2.1-17.1-10.1-32.7-27.2-34.7s-32.7 10.1-34.7 27.2l-18.3 152.5c-1.1 9.1-9.4 15.6-18.5 14.5s-15.6-9.4-14.5-18.5l22.5-187.5c2.1-17.1-10.1-32.7-27.2-34.7s-32.7 10.1-34.7 27.2l-26.1 217.5c-1.5 12.1-12.7 20.6-24.8 18.8c-10.8-1.6-18.7-11-18.5-21.9l-42.6-159.1c-4.4-16.5-21.4-26.2-37.9-21.8s-26.2 21.4-21.8 37.9l27.6 103.1-30.8-115.1c-4.4-16.5-21.4-26.2-37.9-21.8z"/>
             </svg>
           </div>
           <a href="#queries-over-time" class="small-box-footer">
@@ -1603,7 +2354,7 @@
       <li><strong>FTL</strong> v6.9</li>
       <li><strong>Web Mirror</strong> v6.6.1</li>
       <li><strong>Unbound</strong> 1.26.2 (DNSSEC)</li>
-      <li><strong>Exporter</strong> <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse v1.1.0</a></li>
+      <li><strong>Exporter</strong> <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse v1.2.0</a></li>
     </ul>
     <div class="footer-sync" id="footer-sync">
       Syncing live telemetry from Edge KV...
@@ -1765,24 +2516,35 @@
     privacyCallout.classList.remove("visible");
   });
 
-  /* Theme Switcher (Midnight Dark <-> Starlight Light) */
+  /* Theme Switcher (LCARS -> Midnight Dark -> Starlight Light) */
+  const THEME_ORDER = ["lcars", "dark", "light"];
+  const THEME_META = {
+    lcars: { label: "LCARS", color: "#000000" },
+    dark:  { label: "Midnight", color: "#272c30" },
+    light: { label: "Starlight", color: "#3c8dbc" }
+  };
   const themeBtn = document.getElementById("theme-toggle-btn");
   const themeLabel = document.getElementById("theme-toggle-label");
   function syncThemeUI() {
-    const cur = document.documentElement.getAttribute("data-pihole-theme") || "dark";
-    themeLabel.textContent = cur === "dark" ? "Midnight" : "Starlight";
+    const cur = document.documentElement.getAttribute("data-pihole-theme") || "lcars";
+    const info = THEME_META[cur] || THEME_META.lcars;
+    themeLabel.textContent = info.label;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute("content", cur === "dark" ? "#272c30" : "#3c8dbc");
+    if (metaTheme) metaTheme.setAttribute("content", info.color);
   }
   syncThemeUI();
   themeBtn.addEventListener("click", () => {
-    const cur = document.documentElement.getAttribute("data-pihole-theme") || "dark";
-    const next = cur === "dark" ? "light" : "dark";
+    const cur = document.documentElement.getAttribute("data-pihole-theme") || "lcars";
+    const idx = THEME_ORDER.indexOf(cur);
+    const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
     document.documentElement.setAttribute("data-pihole-theme", next);
-    try { localStorage.setItem("pihole_mirror_theme", next); } catch (e) {}
+    try { localStorage.setItem("pihole_mirror_theme_v2", next); } catch (e) {}
     syncThemeUI();
     redrawAllCharts();
   });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => redrawAllCharts());
+  }
 
   /* ========================================================================
      High-DPI Stacked Bar Chart Component (mirrors Pi-hole Chart.js bar charts)
@@ -1866,9 +2628,10 @@
       const gridColor = cssVar("--graphs-grid") || "rgba(255,255,255,0.16)";
       const ticksColor = cssVar("--graphs-ticks") || "#b8c7ce";
 
+      const chartFont = cssVar("--chart-font") || "'Antonio', 'Source Sans 3', sans-serif";
       if (n === 0) {
         ctx.fillStyle = ticksColor;
-        ctx.font = "13px 'Source Sans 3', sans-serif";
+        ctx.font = "13px " + chartFont;
         ctx.textAlign = "center";
         ctx.fillText("Awaiting telemetry buckets...", W / 2, H / 2);
         return;
@@ -1890,7 +2653,8 @@
       const yStep = this.niceStep(zoomedMax, 4);
       const yMax = Math.max(yStep, Math.ceil(zoomedMax / yStep) * yStep);
 
-      ctx.font = "11px 'Source Sans 3', 'Helvetica Neue', sans-serif";
+      const tickSize = (document.documentElement.getAttribute("data-pihole-theme") === "lcars") ? 13 : 11;
+      ctx.font = tickSize + "px " + chartFont;
       const maxLabelW = ctx.measureText(intl.format(yMax)).width;
       const padL = Math.max(38, Math.ceil(maxLabelW + 12));
       const padR = 10;
@@ -2106,7 +2870,7 @@
 
       if (shownTotal <= 0) {
         ctx.fillStyle = cssVar("--graphs-ticks") || "#b8c7ce";
-        ctx.font = "12px 'Source Sans 3', sans-serif";
+        ctx.font = "12px " + (cssVar("--chart-font") || "'Antonio', 'Source Sans 3', sans-serif");
         ctx.textAlign = "center";
         ctx.fillText("All slices hidden", cx, cy);
         return;

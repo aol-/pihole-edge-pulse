@@ -27,7 +27,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def _assert_no_strings(obj: Any, path: str = "root") -> None:

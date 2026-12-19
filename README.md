@@ -1,6 +1,6 @@
 # Pi-hole Edge Pulse (`pihole-edge-pulse`)
 
-Zero-knowledge **Pi-hole v6 + Unbound** public telemetry exporter, schema-enforcing **Cloudflare Worker + KV** edge receiver, and pixel-faithful **Pi-hole v6 AdminLTE dashboard mirror** (Midnight dark & Starlight light skins).
+Zero-knowledge **Pi-hole v6 + Unbound** public telemetry exporter, schema-enforcing **Cloudflare Worker + KV** edge receiver, and pixel-faithful **Pi-hole v6 dashboard mirror** (default **Star Trek LCARS** skin + 1-click **Midnight** dark & **Starlight** light themes).
 
 Publish live 24-hour DNS sinkhole graphs and aggregate counters to your website **without opening a single inbound port into your LAN or ever exporting a single domain name, client hostname, MAC address, or IP address**.
 
@@ -14,8 +14,10 @@ Publish live 24-hour DNS sinkhole graphs and aggregate counters to your website 
 [Cloudflare Worker + KV]
    │  Re-validates & reconstructs pure numeric JSON (< 96 KB cap)
    ▼  Cached edge GET (/api/sinkhole)
-[Pi-hole v6 AdminLTE Mirror (web/index.html)]
-   └─ Midnight & Starlight themes, collapsible status sidebar, 4 KPI boxes,
+[Pi-hole v6 LCARS + AdminLTE Mirror (web/index.html)]
+   └─ Default Star Trek LCARS skin (Antonio font, sweeping curved elbows,
+      animated stardate telemetry, Vulcan salute icon, LCARS chart palette)
+      plus Midnight & Starlight themes, collapsible status sidebar, 4 KPI boxes,
       24h stacked Total Queries + anonymized Client Activity charts,
       Query Types & Upstream Servers doughnuts, and striped frequency tables
 ```
