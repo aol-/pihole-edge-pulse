@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily staggered Pi-hole HA Auto-Updater (stagger replica earlier than primary)
+
+[Timer]
+OnCalendar=*-*-* 04:25:00
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -2500,12 +2500,12 @@
       <strong><a href="https://pi-hole.net/donate/" target="_blank" rel="noopener noreferrer"><span class="heart">&#9829;</span> Donate</a></strong> if you found this useful.
     </div>
     <ul class="version-list">
-      <li><strong>Pi-hole</strong> v6.6 (HA &times;2)</li>
-      <li><strong>FTL</strong> v6.9</li>
-      <li><strong>Web Mirror</strong> v6.6.1</li>
+      <li><strong>Pi-hole</strong> <span id="ft-core-ver">v6.7</span> (HA &times;2)</li>
+      <li><strong>FTL</strong> <span id="ft-ftl-ver">v6.9.1</span></li>
+      <li><strong>Web Mirror</strong> <span id="ft-web-ver">v6.6.2</span></li>
       <li><strong>Resolvers</strong> Unbound 1.26.2 + DoH Proxy</li>
-      <li><strong>Sync</strong> Nebula Sync</li>
-      <li><strong>Exporter</strong> <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse v1.3.0</a></li>
+      <li><strong>Sync</strong> Nebula Sync + Auto-Update</li>
+      <li><strong>Exporter</strong> <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse v1.4.0</a></li>
     </ul>
     <div class="footer-sync" id="footer-sync">
       Syncing live telemetry from Edge KV...
@@ -3359,7 +3359,16 @@
       clientsTbody.innerHTML = '<tr><td colspan="3" style="text-align:center;">Awaiting anonymized client series</td></tr>';
     }
 
-    // 5. Sync Timestamps
+    // 5. Dynamic Version Numbers & Sync Timestamps
+    const v = data.versions || {};
+    const fmtVer = (arr) => (Array.isArray(arr) && arr.length ? "v" + arr.join(".") : "");
+    const coreV = fmtVer(v.core);
+    const ftlV = fmtVer(v.ftl);
+    const webV = fmtVer(v.web);
+    if (coreV) document.getElementById("ft-core-ver").textContent = coreV;
+    if (ftlV) document.getElementById("ft-ftl-ver").textContent = ftlV;
+    if (webV) document.getElementById("ft-web-ver").textContent = webV;
+
     const genTs = data.generated_at ? new Date(data.generated_at * 1000) : new Date();
     const rel = formatRelative(data.generated_at);
     document.getElementById("dd-sync-age").textContent = rel;

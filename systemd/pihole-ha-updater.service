@@ -1,0 +1,11 @@
+[Unit]
+Description=Pi-hole HA Auto-Updater — peer-gated unattended Pi-hole upgrade
+After=network-online.target pihole-FTL.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/pihole/ha-updater.env
+ExecStart=/usr/local/sbin/pihole-ha-updater
+StandardOutput=journal
+StandardError=journal

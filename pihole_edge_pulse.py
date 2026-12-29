@@ -17,6 +17,7 @@ import argparse
 import http.client
 import json
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -27,7 +28,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 
 def _assert_no_strings(obj: Any, path: str = "root") -> None:
@@ -58,6 +59,16 @@ def _float(val: Any, cap: float = 10**12, digits: int = 2) -> float:
     if not (n >= 0.0):
         return 0.0
     return round(min(n, cap), digits)
+
+
+def _parse_ver_ints(val: Any) -> list[int]:
+    """Convert a semantic version string like 'v6.9.1' into a pure integer tuple [6, 9, 1]."""
+    if not isinstance(val, str):
+        return []
+    m = re.search(r"(\d+(?:\.\d+){0,3})", val)
+    if not m:
+        return []
+    return [_int(part, 9999) for part in m.group(1).split(".")[:4]]
 
 
 class PiholeLocalClient:
@@ -281,6 +292,7 @@ def build_sanitized_snapshot(
     node_health: dict[str, Any],
     clients_hist_raw: dict[str, Any] | None = None,
     upstreams_raw: dict[str, Any] | None = None,
+    version_raw: dict[str, Any] | None = None,
     now_ts: int | None = None,
     node_id: int = 1,
 ) -> dict[str, Any]:
@@ -401,10 +413,26 @@ def build_sanitized_snapshot(
                     other_vec[i] += v[i]
             clients_history = vecs[:10] + ([other_vec] if sum(other_vec) > 0 else [])
 
+    # Parse installed Pi-hole Core/FTL/Web semantic versions into pure integer arrays (zero strings)
+    vroot = version_raw.get("version") if isinstance(version_raw, dict) and isinstance(version_raw.get("version"), dict) else {}
+    versions: dict[str, Any] = {"core": [], "ftl": [], "web": [], "updates_available": 0}
+    updates_avail = 0
+    for comp in ("core", "ftl", "web"):
+        cobj = vroot.get(comp) if isinstance(vroot.get(comp), dict) else {}
+        loc_obj = cobj.get("local") if isinstance(cobj.get("local"), dict) else {}
+        rem_obj = cobj.get("remote") if isinstance(cobj.get("remote"), dict) else {}
+        loc_ints = _parse_ver_ints(loc_obj.get("version"))
+        rem_ints = _parse_ver_ints(rem_obj.get("version"))
+        versions[comp] = loc_ints
+        if loc_ints and rem_ints and loc_ints != rem_ints:
+            updates_avail += 1
+    versions["updates_available"] = updates_avail
+
     snap = {
         "schema": 1,
         "node_id": max(1, min(_int(node_id, 16), 16)),
         "generated_at": _int(now_ts if now_ts is not None else time.time(), 4 * 10**9),
+        "versions": versions,
         "summary": {
             "total": total_q,
             "blocked": blocked_q,
@@ -501,6 +529,13 @@ def run_selftest() -> int:
             {"ip": "192.168.1.1", "name": "gateway.home.arpa", "port": 53, "count": 567},
         ]
     }
+    fake_version = {
+        "version": {
+            "core": {"local": {"version": "v6.7", "branch": "master"}, "remote": {"version": "v6.7"}},
+            "ftl": {"local": {"version": "v6.9.1", "branch": "master"}, "remote": {"version": "v6.9.1"}},
+            "web": {"local": {"version": "v6.6.2", "branch": "master"}, "remote": {"version": "v6.6.2"}},
+        }
+    }
     snap = build_sanitized_snapshot(
         fake_summary,
         fake_history,
@@ -523,14 +558,16 @@ def run_selftest() -> int:
         },
         clients_hist_raw=fake_clients_hist,
         upstreams_raw=fake_upstreams,
+        version_raw=fake_version,
         now_ts=1797173705,
         node_id=2,
     )
     _assert_no_strings(snap)
     encoded = json.dumps(snap)
-    for forbidden in ("private-bank.example.com", "should-never-appear", "leak.test", "192.168.1.99", "secret-laptop", "pixel-phone", "127.0.0.1", "172.30.53.2", "pihole-doh", "gateway.home.arpa"):
+    for forbidden in ("private-bank.example.com", "should-never-appear", "leak.test", "192.168.1.99", "secret-laptop", "pixel-phone", "127.0.0.1", "172.30.53.2", "pihole-doh", "gateway.home.arpa", "v6.7", "v6.9.1", "master"):
         assert forbidden not in encoded, f"Forbidden string leaked: {forbidden}"
     assert snap["node_id"] == 2
+    assert snap["versions"] == {"core": [6, 7], "ftl": [6, 9, 1], "web": [6, 6, 2], "updates_available": 0}
     assert snap["summary"]["total"] == 89236
     assert snap["types"]["OTHER"] == 25
     assert snap["replies"]["OTHER"] == 170
@@ -586,6 +623,7 @@ def main() -> int:
     clients_hist_raw: dict[str, Any] | None = None
     upstreams_raw: dict[str, Any] | None = None
     system_raw: dict[str, Any] | None = None
+    version_raw: dict[str, Any] | None = None
     try:
         hdrs = {"X-FTL-SID": str(sid)}
         summary_raw = client.request_json("GET", "/api/stats/summary", headers=hdrs)
@@ -594,6 +632,7 @@ def main() -> int:
             ("/api/history/clients", "clients"),
             ("/api/stats/upstreams", "upstreams"),
             ("/api/info/system", "system"),
+            ("/api/info/version", "version"),
         ):
             try:
                 res_obj = client.request_json("GET", endpoint, headers=hdrs)
@@ -601,6 +640,8 @@ def main() -> int:
                     clients_hist_raw = res_obj
                 elif target == "upstreams":
                     upstreams_raw = res_obj
+                elif target == "version":
+                    version_raw = res_obj
                 else:
                     system_raw = res_obj
             except Exception:
@@ -617,6 +658,7 @@ def main() -> int:
         collect_node_health(system_raw=system_raw, ftl_api_ok=True, doh_container=args.doh_container),
         clients_hist_raw=clients_hist_raw,
         upstreams_raw=upstreams_raw,
+        version_raw=version_raw,
         node_id=args.node_id,
     )
 

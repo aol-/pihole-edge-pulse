@@ -19,6 +19,21 @@ function int(v, max = 1e12) {
   return Math.round(num(v, max));
 }
 
+function sanitizeVerArr(arr) {
+  if (!Array.isArray(arr)) return [];
+  return arr.slice(0, 4).map((x) => int(x, 9999));
+}
+
+function sanitizeVersions(vRaw) {
+  const v = vRaw && typeof vRaw === "object" ? vRaw : {};
+  return {
+    core: sanitizeVerArr(v.core),
+    ftl: sanitizeVerArr(v.ftl),
+    web: sanitizeVerArr(v.web),
+    updates_available: int(v.updates_available, 10),
+  };
+}
+
 function sanitizePayload(raw) {
   if (!raw || typeof raw !== "object") throw new Error("invalid_object");
   const s = raw.summary && typeof raw.summary === "object" ? raw.summary : {};
@@ -45,6 +60,7 @@ function sanitizePayload(raw) {
     schema: 1,
     node_id: Math.max(1, Math.min(4, int(raw.node_id || 1, 4))),
     generated_at: int(raw.generated_at || Date.now() / 1000, 4e9),
+    versions: sanitizeVersions(raw.versions),
     summary: {
       total: int(s.total),
       blocked: int(s.blocked),
@@ -112,6 +128,7 @@ function buildInstanceInfo(n, nowSec) {
     node_id: n.node_id,
     online: (nowSec - n.generated_at) < 900 && Boolean(n.node?.ftl_up),
     generated_at: n.generated_at,
+    versions: n.versions || { core: [], ftl: [], web: [], updates_available: 0 },
     summary: n.summary,
     node: n.node,
   };
@@ -211,6 +228,17 @@ function mergeNodeSnapshots(nodes, nowSec) {
   }
 
   const primary = ordered[0];
+  const verSource = ordered.find((x) => x.versions && Array.isArray(x.versions.core) && x.versions.core.length > 0) || primary;
+  const combinedVersions = {
+    core: (verSource.versions && verSource.versions.core) || [],
+    ftl: (verSource.versions && verSource.versions.ftl) || [],
+    web: (verSource.versions && verSource.versions.web) || [],
+    updates_available: instances.reduce(
+      (acc, inst) => acc + (inst.online ? int(inst.versions?.updates_available, 10) : 0),
+      0
+    ),
+  };
+
   const node = {
     ftl_up: instances.some((i) => i.online && i.node.ftl_up),
     unbound_up: ordered.some((n) => n.node.unbound_up),
@@ -232,6 +260,7 @@ function mergeNodeSnapshots(nodes, nowSec) {
   return {
     schema: 1,
     generated_at,
+    versions: combinedVersions,
     summary: {
       total,
       blocked,
