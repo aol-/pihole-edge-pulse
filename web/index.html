@@ -2269,7 +2269,7 @@
         <button type="button" class="callout-close" id="callout-close" aria-label="Close notice">&times;</button>
         <h4>Zero-Knowledge Public Pi-hole HA Cluster Mirror</h4>
         <p>
-          This page mirrors a dual-instance Pi-hole v6 High-Availability cluster (Primary Pi 4B + Unbound DNSSEC &amp; Replica Docker + DoH Proxy, synchronized hourly via Nebula Sync) using outbound-only aggregate telemetry merged every 5 minutes in Cloudflare Edge KV (<a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse</a>).
+          This page mirrors a dual-instance Pi-hole v6 High-Availability cluster (Primary Pi 4B + Unbound DNSSEC &amp; Replica Docker + DoH Proxy, synchronized hourly via Nebula Sync) using outbound-only aggregate telemetry pushed every 10 minutes and merged on-read in Cloudflare Edge KV (<a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse</a>).
           Query logs, domain names, client hostnames, MAC addresses, and LAN IPs are stripped on-device and never leave the private network; zero inbound ports are exposed.
         </p>
       </div>
@@ -2505,7 +2505,7 @@
       <li><strong>Web Mirror</strong> <span id="ft-web-ver">v6.6.2</span></li>
       <li><strong>Resolvers</strong> Unbound 1.26.2 + DoH Proxy</li>
       <li><strong>Sync</strong> Nebula Sync + Auto-Update</li>
-      <li><strong>Exporter</strong> <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse v1.4.0</a></li>
+      <li><strong>Exporter</strong> <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse v1.4.1</a></li>
     </ul>
     <div class="footer-sync" id="footer-sync">
       Syncing live telemetry from Edge KV...

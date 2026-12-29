@@ -126,7 +126,7 @@ function normBucketTs(ts) {
 function buildInstanceInfo(n, nowSec) {
   return {
     node_id: n.node_id,
-    online: (nowSec - n.generated_at) < 900 && Boolean(n.node?.ftl_up),
+    online: (nowSec - n.generated_at) < 1800 && Boolean(n.node?.ftl_up),
     generated_at: n.generated_at,
     versions: n.versions || { core: [], ftl: [], web: [], updates_available: 0 },
     summary: n.summary,
@@ -291,20 +291,54 @@ const CORS = {
 };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS });
     }
 
+    const cache = typeof caches !== "undefined" && caches.default ? caches.default : null;
+    const cacheUrl = new URL(request.url);
+    cacheUrl.search = "";
+    const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
+
     if (request.method === "GET") {
-      const data = await env.YUUP_SINKHOLE_KV.get("telemetry_v1");
-      if (!data) {
+      if (cache) {
+        const hit = await cache.match(cacheKey);
+        if (hit) return hit;
+      }
+
+      const rawNodes = await Promise.all([
+        env.YUUP_SINKHOLE_KV.get("telemetry_node_1"),
+        env.YUUP_SINKHOLE_KV.get("telemetry_node_2"),
+      ]);
+      const presentNodes = [];
+      for (const rawNode of rawNodes) {
+        if (!rawNode) continue;
+        try {
+          presentNodes.push(sanitizePayload(JSON.parse(rawNode)));
+        } catch (e) {}
+      }
+
+      if (presentNodes.length === 0) {
+        const legacy = await env.YUUP_SINKHOLE_KV.get("telemetry_v1");
+        if (legacy) {
+          return new Response(legacy, {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "public, max-age=60, s-maxage=60",
+            },
+          });
+        }
         return new Response(JSON.stringify({ error: "awaiting_initial_push" }), {
           status: 503,
           headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
         });
       }
-      return new Response(data, {
+
+      const combined = mergeNodeSnapshots(presentNodes, Math.floor(Date.now() / 1000));
+      const resp = new Response(JSON.stringify(combined), {
         status: 200,
         headers: {
           ...CORS,
@@ -312,6 +346,10 @@ export default {
           "Cache-Control": "public, max-age=60, s-maxage=60",
         },
       });
+      if (cache && ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+      }
+      return resp;
     }
 
     if (request.method === "POST") {
@@ -343,30 +381,15 @@ export default {
 
       const nid = clean.node_id;
       await env.YUUP_SINKHOLE_KV.put(`telemetry_node_${nid}`, JSON.stringify(clean));
-
-      const presentNodes = [];
-      for (const id of [1, 2]) {
-        if (id === nid) {
-          presentNodes.push(clean);
-        } else {
-          const rawSibling = await env.YUUP_SINKHOLE_KV.get(`telemetry_node_${id}`);
-          if (rawSibling) {
-            try {
-              presentNodes.push(sanitizePayload(JSON.parse(rawSibling)));
-            } catch (e) {}
-          }
-        }
+      if (cache && ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(cache.delete(cacheKey));
       }
-
-      const combined = mergeNodeSnapshots(presentNodes, Math.floor(Date.now() / 1000));
-      await env.YUUP_SINKHOLE_KV.put("telemetry_v1", JSON.stringify(combined));
       return new Response(
         JSON.stringify({
           ok: true,
           node_id: nid,
-          instances: combined.instances.length,
-          buckets: combined.history.length,
-          generated_at: combined.generated_at,
+          buckets: clean.history.length,
+          generated_at: clean.generated_at,
         }),
         {
           status: 200,

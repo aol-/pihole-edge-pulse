@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 
 
 def build_dns_query(qname: str, txid: int) -> bytes:

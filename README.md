@@ -23,7 +23,7 @@ Publish live 24-hour DNS sinkhole graphs and combined High-Availability cluster 
 
 ## Privacy Guarantees
 
-- **Zero inbound network exposure:** Your Pi-hole hosts never accept public connections; only a one-way outbound HTTPS `POST` leaves each node every 5 minutes.
+- **Zero inbound network exposure:** Your Pi-hole hosts never accept public connections; only a one-way outbound HTTPS `POST` leaves each node every 10 minutes.
 - **Zero browsing or LAN identity leakage:** Neither `/api/queries`, `/api/stats/top_domains`, nor `/api/stats/top_clients` is ever queried. Per-client timelines from `/api/history/clients` have all IP/MAC/hostname keys discarded on-device before being sorted purely as anonymous integer arrays (`Client #1`..`Client #10`), `/api/stats/upstreams` is collapsed into fixed numeric buckets (`cache`, `blocklist`, `unbound`, `doh`, `lan_rev`, `other`), and `/api/info/version` is parsed into pure integer arrays (`[6, 7]`, `[6, 9, 1]`, `[6, 6, 2]`). Both the Python exporter (`_assert_no_strings`) and the Cloudflare Worker independently drop all non-allowlisted keys and guarantee zero string values leave the LAN.
 - **Session-safe FTL authentication:** Every run authenticates via `POST /api/auth` and unconditionally logs out via `DELETE /api/auth` in a `finally:` block so Pi-hole v6's concurrent session limit never fills.
 
@@ -59,7 +59,7 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(36))' | wrangler secret 
 ### 3. Install Telemetry & Auto-Updater Systemd Timers on Your Pi-hole Host(s)
 
 ```bash
-# Telemetry exporter (5-minute timer)
+# Telemetry exporter (10-minute timer)
 sudo install -m 0755 pihole_edge_pulse.py /usr/local/bin/pihole-edge-pulse
 sudo install -m 0600 systemd/edge-pulse.env.example /etc/pihole/edge-pulse.env
 sudo $EDITOR /etc/pihole/edge-pulse.env
@@ -77,7 +77,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now pihole-ha-updater.timer
 ```
 
-For a **dual-instance High-Availability (HA)** cluster, install the exporter on both Pi-hole hosts using the same `EDGE_PUSH_URL` and `EDGE_PUSH_TOKEN`, setting `EDGE_NODE_ID=1` on the primary node and `EDGE_NODE_ID=2` (and optional `PIHOLE_DOH_CONTAINER=pihole-doh`) on the secondary node. The Cloudflare Worker stores each node independently (`telemetry_node_1`, `telemetry_node_2`) and merges them into a unified combined `telemetry_v1` payload (summing 24h queries, blocks, reply/query/upstream buckets, and 10-minute timelines while taking `max()` for shared Gravity blocklist counts and active clients).
+For a **dual-instance High-Availability (HA)** cluster, install the exporter on both Pi-hole hosts using the same `EDGE_PUSH_URL` and `EDGE_PUSH_TOKEN`, setting `EDGE_NODE_ID=1` on the primary node and `EDGE_NODE_ID=2` (and optional `PIHOLE_DOH_CONTAINER=pihole-doh`) on the secondary node. Each `POST` writes only its own KV key (`telemetry_node_1` or `telemetry_node_2` — **1 KV write/push**, ~288 writes/day across a 2-node cluster, `<29%` of Cloudflare Workers KV Free Tier) and `GET /api/sinkhole` merges both snapshots dynamically on-read behind Cloudflare's 60-second Edge Cache (summing 24h queries, blocks, reply/query/upstream buckets, and 10-minute timelines while taking `max()` for shared Gravity blocklist counts and active clients).
 
 ### 4. Host the Dashboard
 

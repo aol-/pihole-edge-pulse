@@ -1,9 +1,10 @@
 [Unit]
-Description=Run Pi-hole Edge Pulse every 5 minutes
+Description=Run Pi-hole Edge Pulse every 10 minutes
 
 [Timer]
 OnBootSec=45s
-OnUnitActiveSec=5min
+OnUnitActiveSec=10min
+RandomizedDelaySec=20s
 AccuracySec=15s
 Persistent=true
 
