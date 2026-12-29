@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pi-hole - pi.hole (Public Telemetry Mirror)</title>
-  <meta name="description" content="Public zero-knowledge Pi-hole v6 + Unbound recursive DNSSEC dashboard mirror on yuup.com — LCARS interface with live 24-hour query graphs, anonymized client activity, query types, and upstream servers.">
+  <meta name="description" content="Public zero-knowledge dual-instance Pi-hole v6 HA cluster dashboard mirror on yuup.com — LCARS interface with combined 24-hour query graphs, anonymized client activity, Unbound DNSSEC + DoH Proxy upstreams, and per-node HA health.">
   <meta name="theme-color" content="#000000">
   <link rel="canonical" href="https://yuup.com/sinkhole/">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 130'%3E%3Cpath fill='%2325d428' d='M37.4 40.1C21.2 38.4 4.8 26.2 3.6.2c25.2 0 38.6 14.9 39.9 38.5C48.3 10.4 70.6 13.7 70.6 13.7c1.1 16.1-12.1 25.8-27.1 26.6'/%3E%3Ccircle cx='45' cy='85' r='40' fill='%23f60d1a'/%3E%3Ccircle cx='45' cy='85' r='16' fill='%2396060c'/%3E%3C/svg%3E">
@@ -1100,6 +1100,103 @@
     }
 
     /* ========================================================================
+       HA Cluster Dual-Node Status Cards (#ha-nodes-row)
+       ======================================================================== */
+    #ha-nodes-row {
+      display: none;
+    }
+    #ha-nodes-row.visible {
+      display: grid;
+    }
+    .ha-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: rgba(35, 192, 39, 0.16);
+      color: var(--status-green);
+      border: 1px solid rgba(35, 192, 39, 0.35);
+    }
+    .ha-status-badge.offline {
+      background: rgba(246, 13, 26, 0.16);
+      color: var(--status-red);
+      border-color: rgba(246, 13, 26, 0.4);
+    }
+    .ha-status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .ha-age {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .ha-share-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+    .ha-share-queries {
+      font-weight: 700;
+      color: var(--text-strong);
+      font-variant-numeric: tabular-nums;
+    }
+    .ha-share-pct {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .ha-metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .ha-metric {
+      padding: 6px 8px;
+      border-radius: 3px;
+      background-color: var(--table-odd);
+      border: 1px solid var(--table-border);
+      min-width: 0;
+    }
+    .ha-metric-label {
+      display: block;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ha-metric-val {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-strong);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    @media (max-width: 560px) {
+      .ha-metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    /* ========================================================================
        Chart.js-Identical External Floating Tooltip
        ======================================================================== */
     .chartjs-tooltip {
@@ -1807,6 +1904,41 @@
       font-size: 13px;
       text-transform: uppercase;
     }
+    html[data-pihole-theme="lcars"] .ha-status-badge {
+      border-radius: 8px;
+      font-family: 'Antonio', 'Oswald', 'Roboto Condensed', sans-serif;
+      font-size: 13px;
+      background: #007733;
+      color: #000000;
+      border: none;
+      padding: 1px 10px;
+    }
+    html[data-pihole-theme="lcars"] .ha-status-badge.offline {
+      background: #dd4433;
+      color: #000000;
+    }
+    html[data-pihole-theme="lcars"] .ha-share-head {
+      font-size: 15px;
+    }
+    html[data-pihole-theme="lcars"] .ha-share-pct,
+    html[data-pihole-theme="lcars"] .ha-age {
+      font-size: 13.5px;
+      color: var(--text);
+    }
+    html[data-pihole-theme="lcars"] .ha-metric {
+      background: #000000;
+      border: 1px solid #222a33;
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+    html[data-pihole-theme="lcars"] .ha-metric-label {
+      font-size: 12px;
+      color: #77bbff;
+    }
+    html[data-pihole-theme="lcars"] .ha-metric-val {
+      font-size: 15px;
+      color: #ffffff;
+    }
 
     /* LCARS Bottom Sweeping Ice-Blue Footer Beam */
     html[data-pihole-theme="lcars"] .main-footer {
@@ -1918,14 +2050,14 @@
       </button>
 
       <div class="navbar-custom-menu">
-        <div class="navbar-host">
-          <span>hostname:</span>
-          <code>pi.hole</code>
+        <div class="navbar-host" id="navbar-host" title="Pi-hole DNS cluster">
+          <span id="navbar-host-label">hostname:</span>
+          <code id="navbar-host-code">pi.hole</code>
         </div>
 
         <button type="button" class="mirror-pill" id="privacy-pill" title="Click for Zero-Knowledge Public Mirror details">
           <span class="live-dot" id="header-live-dot"></span>
-          <span>PUBLIC MIRROR</span>
+          <span id="mirror-pill-text">PUBLIC MIRROR</span>
         </button>
 
         <button type="button" class="nav-action" id="theme-toggle-btn" title="Cycle Pi-hole theme: LCARS, Midnight (Dark), Starlight (Light)">
@@ -2076,10 +2208,24 @@
 
         <li class="header">Local Resolver</li>
         <li class="menu-dns">
+          <a href="#ha-nodes-row" title="High-Availability Pi-hole Cluster">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><line x1="6" y1="6.5" x2="6.01" y2="6.5"/><line x1="6" y1="17.5" x2="6.01" y2="17.5"/></svg>
+            <span class="menu-label">HA Cluster</span>
+            <span class="sb-badge bg-green-badge" id="sb-ha-badge">1/1</span>
+          </a>
+        </li>
+        <li class="menu-dns">
           <a href="#privacy-strip" title="Unbound Recursive DNSSEC">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             <span class="menu-label">Unbound DNSSEC</span>
             <span class="sb-badge bg-green-badge" id="sb-unbound-badge">ON</span>
+          </a>
+        </li>
+        <li class="menu-dns">
+          <a href="#privacy-strip" title="Replica DoH Proxy (pihole-doh)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span class="menu-label">DoH Proxy</span>
+            <span class="sb-badge bg-green-badge" id="sb-doh-badge">--</span>
           </a>
         </li>
         <li class="menu-dns">
@@ -2121,16 +2267,16 @@
       <!-- Dismissible Zero-Knowledge Explanation Callout -->
       <div class="callout" id="privacy-callout" role="status">
         <button type="button" class="callout-close" id="callout-close" aria-label="Close notice">&times;</button>
-        <h4>Zero-Knowledge Public Pi-hole Mirror</h4>
+        <h4>Zero-Knowledge Public Pi-hole HA Cluster Mirror</h4>
         <p>
-          This page mirrors the live Pi-hole v6 + local recursive Unbound dashboard using outbound-only aggregate telemetry pushed every 5 minutes to Cloudflare Edge KV (<a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse</a>).
-          Query logs, domain names, client hostnames, MAC addresses, and LAN IPs are stripped on-device and never leave the private network; zero inbound ports are exposed to the Raspberry Pi.
+          This page mirrors a dual-instance Pi-hole v6 High-Availability cluster (Primary Pi 4B + Unbound DNSSEC &amp; Replica Docker + DoH Proxy, synchronized hourly via Nebula Sync) using outbound-only aggregate telemetry merged every 5 minutes in Cloudflare Edge KV (<a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse</a>).
+          Query logs, domain names, client hostnames, MAC addresses, and LAN IPs are stripped on-device and never leave the private network; zero inbound ports are exposed.
         </p>
       </div>
 
       <!-- Row 1: 4 Iconic Pi-hole Colored Small Boxes -->
       <div class="row row-kpi">
-        <div class="small-box bg-aqua" id="total_queries" title="Total number of queries over last 24 hours">
+        <div class="small-box bg-aqua" id="total_queries" title="Combined total queries over last 24 hours">
           <div class="inner">
             <p>Total Queries</p>
             <h3 class="statistic"><span id="dns_queries">---</span></h3>
@@ -2143,12 +2289,12 @@
             </svg>
           </div>
           <a href="#clients" class="small-box-footer" id="total_clients">
-            <span><span id="active_clients">-</span> active clients</span>
+            <span id="total_queries_footer"><span id="active_clients">-</span> active clients</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 16 16 12 12 8"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
           </a>
         </div>
 
-        <div class="small-box bg-red" title="Total queries blocked over last 24 hours">
+        <div class="small-box bg-red" id="blocked_queries_box" title="Combined queries blocked over last 24 hours">
           <div class="inner">
             <p>Queries Blocked</p>
             <h3 class="statistic"><span id="blocked_queries">---</span></h3>
@@ -2166,12 +2312,12 @@
             </svg>
           </div>
           <a href="#queries-over-time" class="small-box-footer">
-            <span>Blocked over last 24h</span>
+            <span id="blocked_queries_footer">Blocked over last 24h</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 16 16 12 12 8"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
           </a>
         </div>
 
-        <div class="small-box bg-yellow" title="Percentage of queries blocked">
+        <div class="small-box bg-yellow" id="percent_blocked_box" title="Combined percentage of queries blocked">
           <div class="inner">
             <p>Percentage Blocked</p>
             <h3 class="statistic"><span id="percent_blocked">---</span></h3>
@@ -2182,7 +2328,7 @@
               <path d="M22 12A10 10 0 0 0 12 2v10z"/>
             </svg>
           </div>
-          <a href="#query-types-pie" class="small-box-footer">
+          <a href="#ha-nodes-row" class="small-box-footer">
             <span id="unique_domains_footer">Unique domains (24h)</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 16 16 12 12 8"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
           </a>
@@ -2207,6 +2353,9 @@
           </a>
         </div>
       </div>
+
+      <!-- Row 1B: Dual-Node HA Cluster Breakdown (Shown automatically when >=2 instances active) -->
+      <div class="row row-two" id="ha-nodes-row" aria-label="HA Cluster Instances"></div>
 
       <!-- Row 2: Total Queries Stacked 24h Bar Chart -->
       <div class="row row-full">
@@ -2336,6 +2485,7 @@
         <div class="health-badges">
           <span class="hb-pill"><span class="hb-dot" id="hb-ftl"></span>FTL DNS</span>
           <span class="hb-pill"><span class="hb-dot" id="hb-unbound"></span>Unbound DNSSEC</span>
+          <span class="hb-pill" id="hb-doh-pill" style="display:none;"><span class="hb-dot" id="hb-doh"></span>DoH Proxy</span>
           <span class="hb-pill"><span class="hb-dot" id="hb-log2ram"></span>log2ram <span id="hb-log-pct">--%</span></span>
           <span class="hb-pill">Uptime <span id="hb-uptime">--</span></span>
         </div>
@@ -2350,11 +2500,12 @@
       <strong><a href="https://pi-hole.net/donate/" target="_blank" rel="noopener noreferrer"><span class="heart">&#9829;</span> Donate</a></strong> if you found this useful.
     </div>
     <ul class="version-list">
-      <li><strong>Pi-hole</strong> v6.6</li>
+      <li><strong>Pi-hole</strong> v6.6 (HA &times;2)</li>
       <li><strong>FTL</strong> v6.9</li>
       <li><strong>Web Mirror</strong> v6.6.1</li>
-      <li><strong>Unbound</strong> 1.26.2 (DNSSEC)</li>
-      <li><strong>Exporter</strong> <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse v1.2.0</a></li>
+      <li><strong>Resolvers</strong> Unbound 1.26.2 + DoH Proxy</li>
+      <li><strong>Sync</strong> Nebula Sync</li>
+      <li><strong>Exporter</strong> <a href="https://github.com/aol-/pihole-edge-pulse" target="_blank" rel="noopener noreferrer">pihole-edge-pulse v1.3.0</a></li>
     </ul>
     <div class="footer-sync" id="footer-sync">
       Syncing live telemetry from Edge KV...
@@ -2400,7 +2551,7 @@
 
   /* Preserve #yuup_theme hash when returning to yuup.com */
   (function preserveYuupThemeHash() {
-    const m = (window.location.hash || "").match(/yuup_theme=([a-zA-Z0-9_-]+)/);
+    const m = (window.location.hash || "").match(/yuup_theme=([a-zA-Z0-9_.-]+)/);
     if (!m) return;
     const target = "https://yuup.com/#yuup_theme=" + m[1];
     ["yuup-return-top", "yuup-return-sb"].forEach((id) => {
@@ -2961,19 +3112,67 @@
     const n = data.node || {};
     const history = Array.isArray(data.history) ? data.history : [];
     const ch = Array.isArray(data.clients_history) ? data.clients_history : [];
+    const instances = Array.isArray(data.instances) ? data.instances : [];
+    const isHA = instances.length >= 2;
+    const onlineCount = isHA
+      ? instances.filter((x) => x.online).length
+      : (n.ftl_up ? 1 : 0);
 
-    // 1. Top 4 Iconic Small Boxes
+    // Header Cluster Badge
+    const hostLabelEl = document.getElementById("navbar-host-label");
+    const hostCodeEl = document.getElementById("navbar-host-code");
+    const mirrorPillTextEl = document.getElementById("mirror-pill-text");
+    if (isHA) {
+      hostLabelEl.textContent = "cluster:";
+      hostCodeEl.textContent = "pi.hole ×" + instances.length;
+      mirrorPillTextEl.textContent = "PUBLIC HA";
+    } else {
+      hostLabelEl.textContent = "hostname:";
+      hostCodeEl.textContent = "pi.hole";
+      mirrorPillTextEl.textContent = "PUBLIC MIRROR";
+    }
+
+    // 1. Top 4 Iconic Small Boxes (Combined Cluster Metrics in HA Mode)
     document.getElementById("dns_queries").textContent = intl.format(s.total || 0);
-    document.getElementById("active_clients").textContent = intl.format(s.active_clients || 0);
     document.getElementById("sb-active-clients").textContent = intl.format(s.active_clients || 0);
     document.getElementById("blocked_queries").textContent = intl.format(s.blocked || 0);
     document.getElementById("percent_blocked").textContent = Number(s.percent_blocked || 0).toFixed(1) + "%";
-    document.getElementById("unique_domains_footer").textContent = intl.format(s.unique_domains || 0) + " unique domains";
     document.getElementById("gravity_size").textContent = intl.format(s.domains_being_blocked || 0);
     const gravRel = formatRelative(s.gravity_last_update);
-    document.getElementById("gravity_updated_footer").textContent = s.gravity_last_update
-      ? "Lists updated " + gravRel
-      : "Gravity blocklists active";
+
+    if (isHA) {
+      const n1 = instances.find((x) => x.node_id === 1) || instances[0];
+      const n2 = instances.find((x) => x.node_id === 2) || instances[1];
+      const n1Sum = (n1 && n1.summary) || {};
+      const n2Sum = (n2 && n2.summary) || {};
+      const t1 = Number(n1Sum.total || 0);
+      const t2 = Number(n2Sum.total || 0);
+      const tAll = Math.max(1, t1 + t2);
+      const p1 = ((t1 * 100) / tAll).toFixed(1);
+      const p2 = ((t2 * 100) / tAll).toFixed(1);
+
+      document.getElementById("total_queries_footer").textContent =
+        onlineCount + "/" + instances.length + " nodes online · " + intl.format(s.active_clients || 0) + " clients";
+      document.getElementById("blocked_queries_footer").textContent =
+        "Node 1: " + intl.format(n1Sum.blocked || 0) + " · Node 2: " + intl.format(n2Sum.blocked || 0);
+      document.getElementById("unique_domains_footer").textContent =
+        "Traffic split: " + p1 + "% / " + p2 + "%";
+      document.getElementById("percent_blocked_box").setAttribute(
+        "title",
+        "Combined block rate across " + instances.length + " HA nodes (" + intl.format(s.unique_domains || 0) + " unique domains in 24h)"
+      );
+      document.getElementById("gravity_updated_footer").textContent = s.gravity_last_update
+        ? "Nebula Sync HA · Updated " + gravRel
+        : "Nebula Sync HA active";
+    } else {
+      document.getElementById("total_queries_footer").innerHTML =
+        '<span id="active_clients">' + intl.format(s.active_clients || 0) + "</span> active clients";
+      document.getElementById("blocked_queries_footer").textContent = "Blocked over last 24h";
+      document.getElementById("unique_domains_footer").textContent = intl.format(s.unique_domains || 0) + " unique domains";
+      document.getElementById("gravity_updated_footer").textContent = s.gravity_last_update
+        ? "Lists updated " + gravRel
+        : "Gravity blocklists active";
+    }
     if (s.gravity_last_update) {
       document.getElementById("gravity_box").setAttribute(
         "title",
@@ -2981,19 +3180,89 @@
       );
     }
 
-    // 2. Sidebar Live Status Panel (matching footer.js verbatim)
-    const isUp = Boolean(n.ftl_up && n.unbound_up);
+    // 1B. Render Dual-Node HA Breakdown Cards
+    const haRow = document.getElementById("ha-nodes-row");
+    if (isHA) {
+      const totalCluster = Math.max(1, instances.reduce((acc, x) => acc + Number((x.summary && x.summary.total) || 0), 0));
+      const NODE_META = {
+        1: { title: "Node 01 · Primary", sub: "Primary · Pi 4B · Unbound DNSSEC", barCls: "queries-permitted" },
+        2: { title: "Node 02 · Replica", sub: "Replica · Docker · DoH + Nebula Sync", barCls: "queries-cached" }
+      };
+      haRow.innerHTML = instances.map((inst) => {
+        const meta = NODE_META[inst.node_id] || {
+          title: "Node 0" + inst.node_id,
+          sub: "Pi-hole v6 Instance",
+          barCls: "queries-permitted"
+        };
+        const isum = inst.summary || {};
+        const ind = inst.node || {};
+        const nTotal = Number(isum.total || 0);
+        const sharePct = (nTotal * 100) / totalCluster;
+        const nBlocked = Number(isum.blocked || 0);
+        const nPctBlk = Number(isum.percent_blocked || 0).toFixed(1);
+        const nFreq = formatFreq(isum.frequency).text;
+        const nLoad = Number(ind.load_1 || 0).toFixed(2) + " / " + Number(ind.load_5 || 0).toFixed(2) + " / " + Number(ind.load_15 || 0).toFixed(2);
+        const nMem = Number(ind.mem_used_pct || 0).toFixed(1) + "%";
+        const nTemp = Number(ind.cpu_temp_c || 0).toFixed(1) + "°C";
+        const resolverLabel = inst.node_id === 1
+          ? ("Unbound " + (ind.unbound_up ? "ON" : "DOWN") + " · log " + Number(ind.log_used_pct || 0).toFixed(1) + "%")
+          : ("DoH Proxy " + (ind.doh_up ? "ON" : "DOWN") + " · Sync ON");
+        const statusCls = inst.online ? "" : " offline";
+        const statusTxt = inst.online ? "ONLINE" : "OFFLINE";
+
+        return (
+          '<div class="box ha-node-card">' +
+            '<div class="box-header with-border">' +
+              '<h3 class="box-title">' + meta.title + ' <small>' + meta.sub + '</small></h3>' +
+              '<div class="box-tools">' +
+                '<span class="ha-age">' + formatRelative(inst.generated_at) + '</span>' +
+                '<span class="ha-status-badge' + statusCls + '"><span class="ha-status-dot"></span>' + statusTxt + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="box-body">' +
+              '<div class="ha-share-head">' +
+                '<span class="ha-share-queries">' + intl.format(nTotal) + ' queries (24h)</span>' +
+                '<span class="ha-share-pct">' + sharePct.toFixed(1) + '% of cluster traffic</span>' +
+              '</div>' +
+              '<div class="progress">' +
+                '<div class="progress-bar ' + meta.barCls + '" style="width:' + Math.max(2, sharePct).toFixed(1) + '%"></div>' +
+              '</div>' +
+              '<div class="ha-metrics-grid">' +
+                '<div class="ha-metric"><span class="ha-metric-label">Blocked (24h)</span><span class="ha-metric-val">' + intl.format(nBlocked) + ' (' + nPctBlk + '%)</span></div>' +
+                '<div class="ha-metric"><span class="ha-metric-label">Rate &amp; Clients</span><span class="ha-metric-val">' + nFreq + ' · ' + intl.format(isum.active_clients || 0) + '</span></div>' +
+                '<div class="ha-metric"><span class="ha-metric-label">Load (1/5/15m)</span><span class="ha-metric-val">' + nLoad + '</span></div>' +
+                '<div class="ha-metric"><span class="ha-metric-label">Memory &amp; Temp</span><span class="ha-metric-val">' + nMem + ' · ' + nTemp + '</span></div>' +
+                '<div class="ha-metric"><span class="ha-metric-label">Resolver</span><span class="ha-metric-val">' + resolverLabel + '</span></div>' +
+                '<div class="ha-metric"><span class="ha-metric-label">Uptime</span><span class="ha-metric-val">' + formatUptime(ind.uptime_sec) + '</span></div>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join("");
+      haRow.classList.add("visible");
+    } else {
+      haRow.classList.remove("visible");
+      haRow.innerHTML = "";
+    }
+
+    // 2. Sidebar Live Status Panel (matching footer.js verbatim, upgraded for HA)
+    const allOnline = isHA ? onlineCount === instances.length : Boolean(n.ftl_up && n.unbound_up);
+    const partialOnline = isHA ? onlineCount > 0 && onlineCount < instances.length : false;
+    const statusDotCls = allOnline ? "status-green" : partialOnline ? "status-orange" : "status-red";
+    const statusLabel = isHA
+      ? (allOnline ? "Active (" + onlineCount + "/" + instances.length + " HA)" : partialOnline ? "Degraded (" + onlineCount + "/" + instances.length + ")" : "Offline")
+      : (allOnline ? "Active" : "Degraded");
     const sbStatus = document.getElementById("sb-status");
     sbStatus.innerHTML =
-      '<svg class="' + (isUp ? "status-green" : "status-red") + '" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="6"/></svg>' +
-      '<span>' + (isUp ? "Active" : "Degraded") + '</span>';
+      '<svg class="' + statusDotCls + '" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="6"/></svg>' +
+      '<span>' + statusLabel + '</span>';
 
     const hdrDot = document.getElementById("header-live-dot");
-    hdrDot.style.background = isUp ? "var(--status-green)" : "var(--status-red)";
+    hdrDot.style.background = allOnline ? "var(--status-green)" : partialOnline ? "var(--status-orange)" : "var(--status-red)";
 
     const freqInfo = formatFreq(s.frequency);
     const sbFreq = document.getElementById("sb-freq");
-    sbFreq.title = freqInfo.title;
+    sbFreq.title = (isHA ? "Combined cluster " : "") + freqInfo.title;
     sbFreq.innerHTML =
       '<svg class="status-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>' +
       '<span>' + freqInfo.text + '</span>';
@@ -3008,24 +3277,40 @@
       '<svg class="' + cpuColor + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>' +
       '<span>Load: ' + l1.toFixed(2) + ' / ' + l5.toFixed(2) + ' / ' + l15.toFixed(2) + '</span>';
     sbCpu.title =
-      "CPU usage: " + Number(n.cpu_pct || 0).toFixed(1) + "% on " + nprocs + " cores" +
-      (n.procs ? " running " + n.procs + " processes" : "") +
+      "Node 1 CPU: " + Number(n.cpu_pct || 0).toFixed(1) + "% on " + nprocs + " cores" +
+      (n.procs ? " (" + n.procs + " procs)" : "") +
       " | Temp: " + Number(n.cpu_temp_c || 0).toFixed(1) + " °C";
 
     const memPct = Number(n.mem_used_pct || 0);
-    const memColor = memPct > 75 ? "status-red" : "status-green";
+    let memText = "Memory usage: " + memPct.toFixed(1) + "\u2009%";
+    let memColor = memPct > 75 ? "status-red" : "status-green";
+    if (isHA) {
+      const m1 = Number((instances[0] && instances[0].node && instances[0].node.mem_used_pct) || memPct);
+      const m2 = Number((instances[1] && instances[1].node && instances[1].node.mem_used_pct) || 0);
+      memText = "RAM N1: " + m1.toFixed(0) + "% · N2: " + m2.toFixed(0) + "%";
+      memColor = (m1 > 80 || m2 > 85) ? "status-red" : "status-green";
+    }
     const sbMem = document.getElementById("sb-memory");
     sbMem.innerHTML =
       '<svg class="' + memColor + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="10" x2="6" y2="14"/><line x1="10" y1="10" x2="10" y2="14"/><line x1="14" y1="10" x2="14" y2="14"/><line x1="18" y1="10" x2="18" y2="14"/></svg>' +
-      '<span>Memory usage: ' + memPct.toFixed(1) + '\u2009%</span>';
+      '<span>' + memText + '</span>';
     sbMem.title = "Memory: " + memPct.toFixed(1) + "% | /var/log tmpfs: " + Number(n.log_used_pct || 0).toFixed(1) + "% | Uptime: " + formatUptime(n.uptime_sec);
 
     // Sidebar & Strip resolver health badges
+    document.getElementById("sb-ha-badge").textContent = onlineCount + "/" + (isHA ? instances.length : 1);
     document.getElementById("sb-unbound-badge").textContent = n.unbound_up ? "ON" : "DOWN";
+    document.getElementById("sb-doh-badge").textContent = n.doh_up ? "ON" : (isHA ? "DOWN" : "N/A");
     document.getElementById("sb-log-badge").textContent = Number(n.log_used_pct || 0).toFixed(1) + "%";
     document.getElementById("sb-temp-badge").textContent = Number(n.cpu_temp_c || 0).toFixed(1) + "°C";
     document.getElementById("hb-ftl").classList.toggle("down", !n.ftl_up);
     document.getElementById("hb-unbound").classList.toggle("down", !n.unbound_up);
+    const hbDohPill = document.getElementById("hb-doh-pill");
+    if (isHA || n.doh_up) {
+      hbDohPill.style.display = "";
+      document.getElementById("hb-doh").classList.toggle("down", !n.doh_up);
+    } else {
+      hbDohPill.style.display = "none";
+    }
     document.getElementById("hb-log2ram").classList.toggle("down", !n.log2ram_up);
     document.getElementById("hb-log-pct").textContent = Number(n.log_used_pct || 0).toFixed(1) + "%";
     document.getElementById("hb-uptime").textContent = formatUptime(n.uptime_sec);
@@ -3133,14 +3418,15 @@
     // Chart 4: Upstream Servers Doughnut
     const up = latestData.upstreams || {};
     const s = latestData.summary || {};
-    const hasUp = (up.cache || 0) + (up.blocklist || 0) + (up.unbound || 0) + (up.lan_rev || 0) + (up.other || 0) > 0;
+    const hasUp = (up.cache || 0) + (up.blocklist || 0) + (up.unbound || 0) + (up.doh || 0) + (up.lan_rev || 0) + (up.other || 0) > 0;
     const upItems = hasUp
       ? [
           { label: "cache", value: Number(up.cache || 0), color: THEME_COLORS[0] },
           { label: "blocklist", value: Number(up.blocklist || 0), color: THEME_COLORS[1] },
           { label: "localhost#5335 (Unbound)", value: Number(up.unbound || 0), color: THEME_COLORS[2] },
+          { label: "pihole-doh (DoH Proxy)", value: Number(up.doh || 0), color: THEME_COLORS[4] },
           { label: "home.arpa#53 (LAN)", value: Number(up.lan_rev || 0), color: THEME_COLORS[3] },
-          { label: "other", value: Number(up.other || 0), color: THEME_COLORS[4] }
+          { label: "other", value: Number(up.other || 0), color: THEME_COLORS[5] }
         ]
       : [
           { label: "cache", value: Number(s.cached || 0), color: THEME_COLORS[0] },

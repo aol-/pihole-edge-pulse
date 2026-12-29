@@ -27,7 +27,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 def _assert_no_strings(obj: Any, path: str = "root") -> None:
@@ -131,6 +131,8 @@ class PiholeLocalClient:
 def collect_node_health(
     log_mount: str = "/var/log",
     system_raw: dict[str, Any] | None = None,
+    ftl_api_ok: bool = False,
+    doh_container: str = "pihole-doh",
 ) -> dict[str, Any]:
     def svc_active(unit: str) -> bool:
         try:
@@ -145,12 +147,39 @@ def collect_node_health(
         except Exception:
             return False
 
+    def docker_running(container: str) -> bool:
+        if not container:
+            return False
+        try:
+            r = subprocess.run(
+                ["docker", "inspect", "-f", "{{.State.Running}}", container],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+            return r.returncode == 0 and r.stdout.strip().lower() == "true"
+        except Exception:
+            return False
+
     cpu_temp_c = 0.0
-    for tpath in ("/sys/class/thermal/thermal_zone0/temp",):
+    temp_candidates = ["/sys/class/thermal/thermal_zone0/temp"]
+    try:
+        hwmon_root = "/sys/class/hwmon"
+        if os.path.isdir(hwmon_root):
+            for entry in sorted(os.listdir(hwmon_root)):
+                temp_candidates.append(os.path.join(hwmon_root, entry, "temp1_input"))
+    except Exception:
+        pass
+    for tpath in temp_candidates:
         if os.path.exists(tpath):
             try:
                 with open(tpath, "r", encoding="utf-8") as fh:
-                    cpu_temp_c = _float(float(fh.read().strip()) / 1000.0, 120.0, 1)
+                    val = _float(float(fh.read().strip()) / 1000.0, 120.0, 1)
+                if val > 5.0:
+                    cpu_temp_c = val
+                    break
             except Exception:
                 pass
 
@@ -225,11 +254,14 @@ def collect_node_health(
         except Exception:
             pass
 
+    unbound_up = svc_active("unbound")
+    doh_up = docker_running(doh_container)
     return {
-        "ftl_up": svc_active("pihole-FTL"),
-        "unbound_up": svc_active("unbound"),
+        "ftl_up": bool(ftl_api_ok or svc_active("pihole-FTL")),
+        "unbound_up": unbound_up,
+        "doh_up": doh_up,
         "log2ram_up": svc_active("log2ram"),
-        "dnssec_recursive": True,
+        "dnssec_recursive": bool(unbound_up or doh_up),
         "cpu_temp_c": cpu_temp_c,
         "cpu_pct": cpu_pct,
         "nprocs": nprocs,
@@ -250,6 +282,7 @@ def build_sanitized_snapshot(
     clients_hist_raw: dict[str, Any] | None = None,
     upstreams_raw: dict[str, Any] | None = None,
     now_ts: int | None = None,
+    node_id: int = 1,
 ) -> dict[str, Any]:
     """Construct a strict zero-knowledge numeric snapshot (no strings from DNS traffic)."""
     q = summary_raw.get("queries") if isinstance(summary_raw.get("queries"), dict) else {}
@@ -294,7 +327,7 @@ def build_sanitized_snapshot(
     forwarded_q = _int(q.get("forwarded"))
 
     # Classify upstream counts locally and discard all upstream IPs/names
-    upstreams = {"cache": 0, "blocklist": 0, "unbound": 0, "lan_rev": 0, "other": 0}
+    upstreams = {"cache": 0, "blocklist": 0, "unbound": 0, "doh": 0, "lan_rev": 0, "other": 0}
     up_list = upstreams_raw.get("upstreams") if isinstance(upstreams_raw, dict) and isinstance(upstreams_raw.get("upstreams"), list) else []
     if up_list:
         for item in up_list:
@@ -315,6 +348,8 @@ def build_sanitized_snapshot(
                 upstreams["cache"] += cnt
             elif port == 5335:
                 upstreams["unbound"] += cnt
+            elif ip_s.startswith("172.") or "doh" in name_s or port in (5053, 5443):
+                upstreams["doh"] += cnt
             elif port == 53:
                 upstreams["lan_rev"] += cnt
             else:
@@ -324,6 +359,7 @@ def build_sanitized_snapshot(
             "cache": cached_q,
             "blocklist": blocked_q,
             "unbound": forwarded_q,
+            "doh": 0,
             "lan_rev": 0,
             "other": max(0, total_q - blocked_q - cached_q - forwarded_q),
         }
@@ -367,6 +403,7 @@ def build_sanitized_snapshot(
 
     snap = {
         "schema": 1,
+        "node_id": max(1, min(_int(node_id, 16), 16)),
         "generated_at": _int(now_ts if now_ts is not None else time.time(), 4 * 10**9),
         "summary": {
             "total": total_q,
@@ -460,6 +497,7 @@ def run_selftest() -> int:
             {"ip": "blocklist", "name": "blocklist", "port": -1, "count": 18344},
             {"ip": "cache", "name": "cache", "port": -1, "count": 64681},
             {"ip": "127.0.0.1", "name": "localhost", "port": 5335, "count": 5644},
+            {"ip": "172.30.53.2", "name": "pihole-doh", "port": 53, "count": 412},
             {"ip": "192.168.1.1", "name": "gateway.home.arpa", "port": 53, "count": 567},
         ]
     }
@@ -469,6 +507,7 @@ def run_selftest() -> int:
         {
             "ftl_up": True,
             "unbound_up": True,
+            "doh_up": True,
             "log2ram_up": True,
             "dnssec_recursive": True,
             "cpu_temp_c": 44.2,
@@ -485,15 +524,18 @@ def run_selftest() -> int:
         clients_hist_raw=fake_clients_hist,
         upstreams_raw=fake_upstreams,
         now_ts=1797173705,
+        node_id=2,
     )
     _assert_no_strings(snap)
     encoded = json.dumps(snap)
-    for forbidden in ("private-bank.example.com", "should-never-appear", "leak.test", "192.168.1.99", "secret-laptop", "pixel-phone", "127.0.0.1", "gateway.home.arpa"):
+    for forbidden in ("private-bank.example.com", "should-never-appear", "leak.test", "192.168.1.99", "secret-laptop", "pixel-phone", "127.0.0.1", "172.30.53.2", "pihole-doh", "gateway.home.arpa"):
         assert forbidden not in encoded, f"Forbidden string leaked: {forbidden}"
+    assert snap["node_id"] == 2
     assert snap["summary"]["total"] == 89236
     assert snap["types"]["OTHER"] == 25
     assert snap["replies"]["OTHER"] == 170
     assert snap["upstreams"]["unbound"] == 5644
+    assert snap["upstreams"]["doh"] == 412
     assert snap["upstreams"]["lan_rev"] == 567
     assert len(snap["history"]) == 2
     assert len(snap["clients_history"]) == 2
@@ -511,6 +553,8 @@ def main() -> int:
     parser.add_argument("--password", default=os.environ.get("PIHOLE_PASSWORD", ""))
     parser.add_argument("--push-url", default=os.environ.get("EDGE_PUSH_URL", ""))
     parser.add_argument("--push-token", default=os.environ.get("EDGE_PUSH_TOKEN", ""))
+    parser.add_argument("--node-id", type=int, default=int(os.environ.get("EDGE_NODE_ID", "1") or "1"))
+    parser.add_argument("--doh-container", default=os.environ.get("PIHOLE_DOH_CONTAINER", "pihole-doh"))
     parser.add_argument("--output-file", default=os.environ.get("EDGE_OUTPUT_FILE", ""))
     parser.add_argument("--print-json", action="store_true", help="Print sanitized snapshot JSON to stdout")
     parser.add_argument("--selftest", action="store_true", help="Run zero-knowledge schema self-test and exit")
@@ -570,9 +614,10 @@ def main() -> int:
     snapshot = build_sanitized_snapshot(
         summary_raw,
         history_raw,
-        collect_node_health(system_raw=system_raw),
+        collect_node_health(system_raw=system_raw, ftl_api_ok=True, doh_container=args.doh_container),
         clients_hist_raw=clients_hist_raw,
         upstreams_raw=upstreams_raw,
+        node_id=args.node_id,
     )
 
     if args.output_file:

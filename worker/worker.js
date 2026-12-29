@@ -43,6 +43,7 @@ function sanitizePayload(raw) {
 
   return {
     schema: 1,
+    node_id: Math.max(1, Math.min(4, int(raw.node_id || 1, 4))),
     generated_at: int(raw.generated_at || Date.now() / 1000, 4e9),
     summary: {
       total: int(s.total),
@@ -76,12 +77,14 @@ function sanitizePayload(raw) {
       cache: int(up.cache),
       blocklist: int(up.blocklist),
       unbound: int(up.unbound),
+      doh: int(up.doh),
       lan_rev: int(up.lan_rev),
       other: int(up.other),
     },
     node: {
       ftl_up: Boolean(nd.ftl_up),
       unbound_up: Boolean(nd.unbound_up),
+      doh_up: Boolean(nd.doh_up),
       log2ram_up: Boolean(nd.log2ram_up),
       dnssec_recursive: Boolean(nd.dnssec_recursive ?? true),
       cpu_temp_c: Math.round(num(nd.cpu_temp_c, 120) * 10) / 10,
@@ -97,6 +100,157 @@ function sanitizePayload(raw) {
     },
     history,
     clients_history,
+  };
+}
+
+function normBucketTs(ts) {
+  return Math.floor(ts / 600) * 600 + 300;
+}
+
+function buildInstanceInfo(n, nowSec) {
+  return {
+    node_id: n.node_id,
+    online: (nowSec - n.generated_at) < 900 && Boolean(n.node?.ftl_up),
+    generated_at: n.generated_at,
+    summary: n.summary,
+    node: n.node,
+  };
+}
+
+function mergeNodeSnapshots(nodes, nowSec) {
+  const ordered = nodes.slice().sort((a, b) => a.node_id - b.node_id);
+  const instances = ordered.map((n) => buildInstanceInfo(n, nowSec));
+
+  if (ordered.length === 1) {
+    return {
+      ...ordered[0],
+      instances,
+    };
+  }
+
+  let total = 0, blocked = 0, cached = 0, forwarded = 0, frequency = 0;
+  let unique_domains = 0, domains_being_blocked = 0, active_clients = 0, gravity_last_update = 0;
+  let generated_at = 0;
+
+  const types = { A: 0, AAAA: 0, HTTPS: 0, SVCB: 0, PTR: 0, OTHER: 0 };
+  const replies = { IP: 0, CNAME: 0, NODATA: 0, NXDOMAIN: 0, SERVFAIL: 0, OTHER: 0 };
+  const upstreams = { cache: 0, blocklist: 0, unbound: 0, doh: 0, lan_rev: 0, other: 0 };
+
+  for (const n of ordered) {
+    generated_at = Math.max(generated_at, n.generated_at || 0);
+    const s = n.summary;
+    total += s.total;
+    blocked += s.blocked;
+    cached += s.cached;
+    forwarded += s.forwarded;
+    frequency += s.frequency;
+    unique_domains = Math.max(unique_domains, s.unique_domains);
+    domains_being_blocked = Math.max(domains_being_blocked, s.domains_being_blocked);
+    active_clients = Math.max(active_clients, s.active_clients);
+    gravity_last_update = Math.max(gravity_last_update, s.gravity_last_update);
+
+    for (const k of Object.keys(types)) types[k] += n.types[k] || 0;
+    for (const k of Object.keys(replies)) replies[k] += n.replies[k] || 0;
+    for (const k of Object.keys(upstreams)) upstreams[k] += n.upstreams[k] || 0;
+  }
+
+  // Merge 10-minute history buckets across nodes
+  const bucketMap = new Map();
+  for (const n of ordered) {
+    for (const b of n.history) {
+      const bk = normBucketTs(b.t);
+      const cur = bucketMap.get(bk) || { t: bk, total: 0, blocked: 0, cached: 0, forwarded: 0 };
+      cur.total += b.total;
+      cur.blocked += b.blocked;
+      cur.cached += b.cached;
+      cur.forwarded += b.forwarded;
+      bucketMap.set(bk, cur);
+    }
+  }
+  const history = Array.from(bucketMap.values())
+    .sort((a, b) => a.t - b.t)
+    .slice(-145);
+
+  const slotIndex = new Map();
+  history.forEach((b, idx) => slotIndex.set(b.t, idx));
+  const nSlots = history.length;
+
+  // Align anonymized client vectors across all nodes to merged 10-minute slots
+  const allClientVecs = [];
+  if (nSlots > 0) {
+    for (const n of ordered) {
+      const nodeTs = n.history.map((b) => normBucketTs(b.t));
+      for (const row of n.clients_history) {
+        const aligned = new Array(nSlots).fill(0);
+        let rowSum = 0;
+        for (let i = 0; i < row.length && i < nodeTs.length; i++) {
+          const val = row[i] || 0;
+          if (val <= 0) continue;
+          const idx = slotIndex.get(nodeTs[i]);
+          if (idx !== undefined) {
+            aligned[idx] += val;
+            rowSum += val;
+          }
+        }
+        if (rowSum > 0) allClientVecs.push({ sum: rowSum, vec: aligned });
+      }
+    }
+  }
+  allClientVecs.sort((a, b) => b.sum - a.sum);
+  let clients_history;
+  if (allClientVecs.length <= 10) {
+    clients_history = allClientVecs.map((x) => x.vec);
+  } else {
+    const otherVec = new Array(nSlots).fill(0);
+    for (let j = 10; j < allClientVecs.length; j++) {
+      const v = allClientVecs[j].vec;
+      for (let i = 0; i < nSlots; i++) otherVec[i] += v[i];
+    }
+    clients_history = allClientVecs.slice(0, 10).map((x) => x.vec);
+    if (otherVec.some((x) => x > 0)) clients_history.push(otherVec);
+  }
+
+  const primary = ordered[0];
+  const node = {
+    ftl_up: instances.some((i) => i.online && i.node.ftl_up),
+    unbound_up: ordered.some((n) => n.node.unbound_up),
+    doh_up: ordered.some((n) => n.node.doh_up),
+    log2ram_up: ordered.some((n) => n.node.log2ram_up),
+    dnssec_recursive: ordered.some((n) => n.node.dnssec_recursive),
+    cpu_temp_c: primary.node.cpu_temp_c,
+    cpu_pct: primary.node.cpu_pct,
+    nprocs: primary.node.nprocs,
+    procs: primary.node.procs,
+    load_1: primary.node.load_1,
+    load_5: primary.node.load_5,
+    load_15: primary.node.load_15,
+    mem_used_pct: primary.node.mem_used_pct,
+    log_used_pct: primary.node.log_used_pct,
+    uptime_sec: primary.node.uptime_sec,
+  };
+
+  return {
+    schema: 1,
+    generated_at,
+    summary: {
+      total,
+      blocked,
+      percent_blocked: total > 0 ? Math.round((blocked / total) * 10000) / 100 : 0,
+      cached,
+      forwarded,
+      unique_domains,
+      domains_being_blocked,
+      active_clients,
+      frequency: Math.round(frequency * 100) / 100,
+      gravity_last_update,
+    },
+    types,
+    replies,
+    upstreams,
+    node,
+    history,
+    clients_history,
+    instances,
   };
 }
 
@@ -157,11 +311,39 @@ export default {
           headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" },
         });
       }
-      await env.YUUP_SINKHOLE_KV.put("telemetry_v1", JSON.stringify(clean));
-      return new Response(JSON.stringify({ ok: true, buckets: clean.history.length, generated_at: clean.generated_at }), {
-        status: 200,
-        headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" },
-      });
+
+      const nid = clean.node_id;
+      await env.YUUP_SINKHOLE_KV.put(`telemetry_node_${nid}`, JSON.stringify(clean));
+
+      const presentNodes = [];
+      for (const id of [1, 2]) {
+        if (id === nid) {
+          presentNodes.push(clean);
+        } else {
+          const rawSibling = await env.YUUP_SINKHOLE_KV.get(`telemetry_node_${id}`);
+          if (rawSibling) {
+            try {
+              presentNodes.push(sanitizePayload(JSON.parse(rawSibling)));
+            } catch (e) {}
+          }
+        }
+      }
+
+      const combined = mergeNodeSnapshots(presentNodes, Math.floor(Date.now() / 1000));
+      await env.YUUP_SINKHOLE_KV.put("telemetry_v1", JSON.stringify(combined));
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          node_id: nid,
+          instances: combined.instances.length,
+          buckets: combined.history.length,
+          generated_at: combined.generated_at,
+        }),
+        {
+          status: 200,
+          headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" },
+        }
+      );
     }
 
     return new Response(JSON.stringify({ error: "method_not_allowed" }), {
