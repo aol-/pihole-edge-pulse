@@ -24,11 +24,23 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
 
-VERSION = "1.4.1"
+VERSION = "1.5.0"
+
+
+class PiholeAPIError(RuntimeError):
+    """Structured HTTP error raised by PiholeLocalClient."""
+
+    def __init__(self, status: int, method: str, path: str, body_preview: str = "") -> None:
+        self.status = int(status)
+        self.method = method
+        self.path = path
+        self.body_preview = body_preview
+        super().__init__(f"Pi-hole API {method} {path} HTTP {self.status}: {body_preview!r}")
 
 
 def _assert_no_strings(obj: Any, path: str = "root") -> None:
@@ -120,7 +132,11 @@ class PiholeLocalClient:
         if self.scheme == "https":
             assert self.ssl_ctx is not None
             raw_sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
-            tls_sock = self.ssl_ctx.wrap_socket(raw_sock, server_hostname=self.sni_host)
+            try:
+                tls_sock = self.ssl_ctx.wrap_socket(raw_sock, server_hostname=self.sni_host)
+            except Exception:
+                raw_sock.close()
+                raise
             conn = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
             conn.sock = tls_sock
         else:
@@ -131,12 +147,117 @@ class PiholeLocalClient:
             resp = conn.getresponse()
             raw = resp.read()
             if resp.status >= 400:
-                raise RuntimeError(f"Pi-hole API {method} {path} HTTP {resp.status}: {raw[:200]!r}")
+                raise PiholeAPIError(resp.status, method, path, raw[:200].decode("utf-8", errors="replace"))
             if not raw:
                 return {}
             return json.loads(raw.decode("utf-8"))
         finally:
             conn.close()
+
+
+class PiholeSessionManager:
+    """Manages ephemeral Pi-hole v6 FTL sessions with automatic 401 rotation and guaranteed logout."""
+
+    def __init__(self, client: PiholeLocalClient, password: str) -> None:
+        self.client = client
+        self.password = password
+        self.sid: str = ""
+        self.csrf: str = ""
+        self.rotations: int = 0
+        self.logged_out_sids: list[str] = []
+
+    def _auth_headers(self) -> dict[str, str]:
+        hdrs = {"X-FTL-SID": self.sid}
+        if self.csrf:
+            hdrs["X-FTL-CSRF"] = self.csrf
+        return hdrs
+
+    def authenticate(self) -> str:
+        auth = self.client.request_json("POST", "/api/auth", body={"password": self.password})
+        session = auth.get("session") if isinstance(auth.get("session"), dict) else {}
+        sid = str(session.get("sid") or auth.get("sid") or "").strip()
+        if not sid:
+            raise RuntimeError("Pi-hole API authentication failed (no session SID returned).")
+        self.sid = sid
+        self.csrf = str(session.get("csrf") or auth.get("csrf") or "").strip()
+        return self.sid
+
+    def logout(self) -> None:
+        if not self.sid:
+            return
+        active_sid = self.sid
+        hdrs = self._auth_headers()
+        self.sid = ""
+        self.csrf = ""
+        try:
+            self.client.request_json("DELETE", "/api/auth", headers=hdrs)
+            self.logged_out_sids.append(active_sid)
+        except Exception:
+            pass
+
+    def request_json(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        if not self.sid:
+            self.authenticate()
+        try:
+            return self.client.request_json(method, path, body=body, headers=self._auth_headers())
+        except PiholeAPIError as exc:
+            if exc.status != 401:
+                raise
+            # Session expired or rotated server-side: re-authenticate once and retry.
+            self.sid = ""
+            self.csrf = ""
+            self.authenticate()
+            self.rotations += 1
+            return self.client.request_json(method, path, body=body, headers=self._auth_headers())
+
+    def __enter__(self) -> "PiholeSessionManager":
+        self.authenticate()
+        return self
+
+    def __exit__(self, *_exc: Any) -> bool:
+        self.logout()
+        return False
+
+
+def scrape_pihole_metrics(
+    client: PiholeLocalClient,
+    password: str,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None, dict[str, Any]]:
+    """Authenticate, scrape required + optional Pi-hole v6 endpoints (with 401 rotation), and always close session."""
+    clients_hist_raw: dict[str, Any] | None = None
+    upstreams_raw: dict[str, Any] | None = None
+    system_raw: dict[str, Any] | None = None
+    version_raw: dict[str, Any] | None = None
+    optional_errors: list[str] = []
+
+    with PiholeSessionManager(client, password) as sess:
+        summary_raw = sess.request_json("GET", "/api/stats/summary")
+        history_raw = sess.request_json("GET", "/api/history")
+        for endpoint, target in (
+            ("/api/history/clients", "clients"),
+            ("/api/stats/upstreams", "upstreams"),
+            ("/api/info/system", "system"),
+            ("/api/info/version", "version"),
+        ):
+            try:
+                res_obj = sess.request_json("GET", endpoint)
+                if target == "clients":
+                    clients_hist_raw = res_obj
+                elif target == "upstreams":
+                    upstreams_raw = res_obj
+                elif target == "version":
+                    version_raw = res_obj
+                else:
+                    system_raw = res_obj
+            except Exception as exc:
+                optional_errors.append(f"{endpoint}: {exc}")
+        meta = {
+            "rotations": sess.rotations,
+            "optional_errors": optional_errors,
+            "logged_out_sessions": len(sess.logged_out_sids),
+        }
+    meta["logged_out_sessions"] = len(sess.logged_out_sids)
+    return summary_raw, history_raw, clients_hist_raw, upstreams_raw, system_raw, version_raw, meta
 
 
 def collect_node_health(
@@ -430,7 +551,7 @@ def build_sanitized_snapshot(
 
     snap = {
         "schema": 1,
-        "node_id": max(1, min(_int(node_id, 16), 16)),
+        "node_id": max(1, min(_int(node_id, 4), 4)),
         "generated_at": _int(now_ts if now_ts is not None else time.time(), 4 * 10**9),
         "versions": versions,
         "summary": {
@@ -470,21 +591,89 @@ def build_sanitized_snapshot(
     return snap
 
 
-def push_to_edge(push_url: str, push_token: str, snapshot: dict[str, Any], timeout: float = 15.0) -> dict[str, Any]:
+def compact_snapshot(snapshot: dict[str, Any], max_bytes: int = 92000) -> tuple[dict[str, Any], bytes]:
+    """
+    Validate zero-string invariant and compact snapshot JSON to fit within Cloudflare Worker's
+    payload size cap (98,304 bytes). Progressively trims client vectors and oldest history buckets
+    if needed while keeping history and clients_history slot lengths aligned.
+    """
+    _assert_no_strings(snapshot)
     data = json.dumps(snapshot, separators=(",", ":")).encode("utf-8")
-    req = urllib.request.Request(
-        push_url,
-        data=data,
-        method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {push_token}",
-            "User-Agent": f"pihole-edge-pulse/{VERSION}",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read().decode("utf-8", errors="replace")
-        return json.loads(raw) if raw else {"ok": True}
+    if len(data) <= max_bytes:
+        return snapshot, data
+
+    snap = json.loads(data.decode("utf-8"))
+    # Phase 1: Fold lower-volume client rows into the trailing aggregate row
+    ch = snap.get("clients_history") if isinstance(snap.get("clients_history"), list) else []
+    while len(data) > max_bytes and len(ch) > 1:
+        tail = ch.pop()
+        if len(ch) >= 1 and isinstance(tail, list) and isinstance(ch[-1], list):
+            for i in range(min(len(ch[-1]), len(tail))):
+                ch[-1][i] += tail[i]
+        snap["clients_history"] = ch
+        data = json.dumps(snap, separators=(",", ":")).encode("utf-8")
+
+    if len(data) > max_bytes and ch:
+        snap["clients_history"] = []
+        data = json.dumps(snap, separators=(",", ":")).encode("utf-8")
+
+    # Phase 2: Trim oldest history buckets (keeping most recent slots; allow trimming down to 0 if needed for tight max_bytes)
+    hist = snap.get("history") if isinstance(snap.get("history"), list) else []
+    while len(data) > max_bytes and len(hist) > 0:
+        drop = max(1, len(hist) // 5)
+        hist = hist[drop:]
+        snap["history"] = hist
+        if snap.get("clients_history"):
+            snap["clients_history"] = [row[drop:] for row in snap["clients_history"] if isinstance(row, list)]
+        data = json.dumps(snap, separators=(",", ":")).encode("utf-8")
+
+    _assert_no_strings(snap)
+    return snap, data
+
+
+def push_to_edge(
+    push_url: str,
+    push_token: str,
+    snapshot: dict[str, Any],
+    timeout: float = 15.0,
+    retries: int = 2,
+    backoff: float = 0.5,
+    max_bytes: int = 98304,
+) -> dict[str, Any]:
+    _compacted, data = compact_snapshot(snapshot, max_bytes=max_bytes)
+    if len(data) > max_bytes:
+        raise ValueError(f"Compacted snapshot ({len(data)} bytes) exceeds max_bytes={max_bytes}")
+
+    last_exc: Exception | None = None
+    attempts = max(1, retries + 1)
+    for attempt in range(attempts):
+        req = urllib.request.Request(
+            push_url,
+            data=data,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {push_token}",
+                "User-Agent": f"pihole-edge-pulse/{VERSION}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                return json.loads(raw) if raw else {"ok": True}
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code in (400, 401, 403, 404, 405, 413) or attempt + 1 >= attempts:
+                raise
+            exc.close()
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_exc = exc
+            if attempt + 1 >= attempts:
+                raise
+        if backoff > 0:
+            time.sleep(backoff * (2**attempt))
+    assert last_exc is not None
+    raise last_exc
 
 
 def run_selftest() -> int:
@@ -512,12 +701,12 @@ def run_selftest() -> int:
     }
     fake_clients_hist = {
         "clients": {
-            "192.168.1.99": {"name": "secret-laptop.home.arpa", "total": 420},
-            "192.168.1.50": {"name": "pixel-phone.home.arpa", "total": 180},
+            "192.0.2.99": {"name": "secret-laptop.home.arpa", "total": 420},
+            "192.0.2.50": {"name": "pixel-phone.home.arpa", "total": 180},
         },
         "history": [
-            {"timestamp": 1797173100, "data": {"192.168.1.99": 200, "192.168.1.50": 80}},
-            {"timestamp": 1797173700, "data": {"192.168.1.99": 220, "192.168.1.50": 100}},
+            {"timestamp": 1797173100, "data": {"192.0.2.99": 200, "192.0.2.50": 80}},
+            {"timestamp": 1797173700, "data": {"192.0.2.99": 220, "192.0.2.50": 100}},
         ],
     }
     fake_upstreams = {
@@ -525,8 +714,8 @@ def run_selftest() -> int:
             {"ip": "blocklist", "name": "blocklist", "port": -1, "count": 18344},
             {"ip": "cache", "name": "cache", "port": -1, "count": 64681},
             {"ip": "127.0.0.1", "name": "localhost", "port": 5335, "count": 5644},
-            {"ip": "172.30.53.2", "name": "pihole-doh", "port": 53, "count": 412},
-            {"ip": "192.168.1.1", "name": "gateway.home.arpa", "port": 53, "count": 567},
+            {"ip": "198.51.100.2", "name": "pihole-doh", "port": 5053, "count": 412},
+            {"ip": "192.0.2.1", "name": "gateway.home.arpa", "port": 53, "count": 567},
         ]
     }
     fake_version = {
@@ -564,7 +753,7 @@ def run_selftest() -> int:
     )
     _assert_no_strings(snap)
     encoded = json.dumps(snap)
-    for forbidden in ("private-bank.example.com", "should-never-appear", "leak.test", "192.168.1.99", "secret-laptop", "pixel-phone", "127.0.0.1", "172.30.53.2", "pihole-doh", "gateway.home.arpa", "v6.7", "v6.9.1", "master"):
+    for forbidden in ("private-bank.example.com", "should-never-appear", "leak.test", "192.0.2.99", "secret-laptop", "pixel-phone", "127.0.0.1", "198.51.100.2", "pihole-doh", "gateway.home.arpa", "v6.7", "v6.9.1", "master"):
         assert forbidden not in encoded, f"Forbidden string leaked: {forbidden}"
     assert snap["node_id"] == 2
     assert snap["versions"] == {"core": [6, 7], "ftl": [6, 9, 1], "web": [6, 6, 2], "updates_available": 0}
@@ -581,7 +770,111 @@ def run_selftest() -> int:
     return 0
 
 
-def main() -> int:
+def _parse_int_opt(raw: Any, min_v: int, max_v: int) -> tuple[int | None, str | None]:
+    s = str(raw if raw is not None else "").strip()
+    try:
+        n = int(s)
+    except (TypeError, ValueError):
+        return None, f"must be an integer (got {raw!r})"
+    if n < min_v or n > max_v:
+        return None, f"value {n} out of supported range {min_v}..{max_v}"
+    return n, None
+
+
+def run_doctor(args: argparse.Namespace) -> int:
+    """Run local read-only environment & configuration diagnostics (never leaks secrets or hits remote APIs)."""
+    checks: list[dict[str, Any]] = []
+
+    def add_check(name: str, status: str, detail: str) -> None:
+        checks.append({"check": name, "status": status, "detail": detail})
+
+    add_check(
+        "python_runtime",
+        "ok" if sys.version_info >= (3, 10) else "error",
+        f"Python {sys.version.split()[0]}",
+    )
+
+    parsed_api = urllib.parse.urlparse(args.pihole_url or "")
+    if parsed_api.scheme in ("http", "https") and parsed_api.hostname:
+        add_check("pihole_api_url", "ok", f"{parsed_api.scheme}://{parsed_api.hostname}:{parsed_api.port or (443 if parsed_api.scheme == 'https' else 80)}")
+    else:
+        add_check("pihole_api_url", "error", f"Invalid PIHOLE_API_URL: {args.pihole_url!r}")
+
+    if parsed_api.scheme == "https":
+        if args.insecure:
+            add_check("tls_ca_cert", "warn", "TLS verification disabled (--insecure)")
+        elif args.ca_cert and os.path.exists(args.ca_cert):
+            add_check("tls_ca_cert", "ok", f"CA bundle present at {args.ca_cert}")
+        else:
+            add_check("tls_ca_cert", "warn", f"CA cert not found at {args.ca_cert!r}; will use system trust store")
+
+    add_check(
+        "pihole_password",
+        "ok" if bool(args.password) else "warn",
+        "configured" if args.password else "unset (required for live Pi-hole scrape)",
+    )
+
+    node_id_val, node_id_err = _parse_int_opt(args.node_id, 1, 4)
+    if node_id_val is not None:
+        add_check("edge_node_id", "ok", f"node_id={node_id_val} (within Worker 1..4 HA range)")
+    else:
+        add_check("edge_node_id", "error", f"Invalid EDGE_NODE_ID/--node-id: {node_id_err}")
+
+    if args.push_url:
+        parsed_push = urllib.parse.urlparse(args.push_url)
+        if parsed_push.scheme == "https" and parsed_push.hostname:
+            add_check("edge_push_url", "ok", f"https://{parsed_push.hostname}{parsed_push.path}")
+        elif parsed_push.scheme == "http" and parsed_push.hostname in ("127.0.0.1", "localhost", "::1"):
+            add_check("edge_push_url", "warn", f"Local loopback HTTP push URL ({args.push_url})")
+        else:
+            add_check("edge_push_url", "error", f"EDGE_PUSH_URL must use https:// (got {args.push_url!r})")
+        add_check(
+            "edge_push_token",
+            "ok" if bool(args.push_token) else "warn",
+            "configured" if args.push_token else "unset (required when EDGE_PUSH_URL is set)",
+        )
+    else:
+        add_check("edge_push_url", "warn", "unset (local print/output-file mode only)")
+
+    proc_ok = os.path.exists("/proc/uptime") and os.path.exists("/proc/meminfo")
+    add_check("host_proc_metrics", "ok" if proc_ok else "warn", "/proc/uptime and /proc/meminfo readable" if proc_ok else "limited host /proc metrics")
+    add_check("systemctl_cli", "ok" if shutil.which("systemctl") else "warn", shutil.which("systemctl") or "not installed")
+    add_check("docker_cli", "ok" if shutil.which("docker") else "warn", shutil.which("docker") or "not installed")
+
+    # Verify zero-knowledge sanitizer self-check
+    try:
+        test_snap = build_sanitized_snapshot(
+            {"queries": {"total": 10, "blocked": 2, "cached": 5, "forwarded": 3}},
+            {"history": [{"timestamp": 1797173100, "total": 10, "blocked": 2, "cached": 5, "forwarded": 3}]},
+            {"ftl_up": True, "unbound_up": True, "doh_up": False, "log2ram_up": False, "dnssec_recursive": True, "cpu_temp_c": 0.0, "cpu_pct": 0.0, "nprocs": 4, "procs": 1, "load_1": 0.0, "load_5": 0.0, "load_15": 0.0, "mem_used_pct": 0.0, "log_used_pct": 0.0, "uptime_sec": 1},
+            now_ts=1797173105,
+            node_id=node_id_val or 1,
+        )
+        _, enc = compact_snapshot(test_snap)
+        add_check("zero_knowledge_guard", "ok", f"verified ({len(enc)} bytes sample payload, 0 string values)")
+    except Exception as exc:
+        add_check("zero_knowledge_guard", "error", str(exc))
+
+    has_errors = any(c["status"] == "error" for c in checks)
+    has_warnings = any(c["status"] == "warn" for c in checks)
+    overall = "error" if has_errors else ("warn" if has_warnings else "ok")
+    report = {
+        "tool": "pihole-edge-pulse",
+        "version": VERSION,
+        "status": overall,
+        "ok": not has_errors,
+        "checks": checks,
+    }
+    if getattr(args, "json_out", False) or getattr(args, "print_json", False):
+        print(json.dumps(report, indent=2))
+    else:
+        print(f"pihole-edge-pulse v{VERSION} doctor: {overall.upper()}")
+        for c in checks:
+            print(f"  [{c['status'].upper():5s}] {c['check']}: {c['detail']}")
+    return 1 if has_errors else 0
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Zero-knowledge Pi-hole v6 aggregate telemetry exporter.")
     parser.add_argument("--pihole-url", default=os.environ.get("PIHOLE_API_URL", "https://127.0.0.1"))
     parser.add_argument("--sni-host", default=os.environ.get("PIHOLE_TLS_HOST", "pi.hole"))
@@ -590,93 +883,170 @@ def main() -> int:
     parser.add_argument("--password", default=os.environ.get("PIHOLE_PASSWORD", ""))
     parser.add_argument("--push-url", default=os.environ.get("EDGE_PUSH_URL", ""))
     parser.add_argument("--push-token", default=os.environ.get("EDGE_PUSH_TOKEN", ""))
-    parser.add_argument("--node-id", type=int, default=int(os.environ.get("EDGE_NODE_ID", "1") or "1"))
+    parser.add_argument("--node-id", default=(os.environ.get("EDGE_NODE_ID") or "1"))
     parser.add_argument("--doh-container", default=os.environ.get("PIHOLE_DOH_CONTAINER", "pihole-doh"))
     parser.add_argument("--output-file", default=os.environ.get("EDGE_OUTPUT_FILE", ""))
+    parser.add_argument("--input-fixture", default="", help="Optional local JSON fixture bundle for offline --dry-run testing")
+    parser.add_argument("--dry-run", action="store_true", help="Scrape/sanitize and validate payload without pushing to edge or writing output files")
+    parser.add_argument("--doctor", action="store_true", help="Run read-only environment and configuration diagnostics and exit")
+    parser.add_argument("--json", dest="json_out", action="store_true", help="Format --doctor or --dry-run output as JSON")
     parser.add_argument("--print-json", action="store_true", help="Print sanitized snapshot JSON to stdout")
     parser.add_argument("--selftest", action="store_true", help="Run zero-knowledge schema self-test and exit")
     parser.add_argument("--version", action="version", version=f"pihole-edge-pulse {VERSION}")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.selftest:
         return run_selftest()
 
-    if not args.password:
-        print("ERROR: PIHOLE_PASSWORD (or --password) is required.", file=sys.stderr)
+    if args.doctor:
+        return run_doctor(args)
+
+    node_id_val, node_id_err = _parse_int_opt(args.node_id, 1, 4)
+    if node_id_val is None:
+        msg = f"ERROR: Invalid --node-id / EDGE_NODE_ID: {node_id_err}"
+        if args.json_out:
+            print(json.dumps({"ok": False, "error": msg}))
+        else:
+            print(msg, file=sys.stderr)
         return 2
+    args.node_id = node_id_val
 
-    ca_cert = args.ca_cert if (args.ca_cert and os.path.exists(args.ca_cert)) else None
-    client = PiholeLocalClient(
-        base_url=args.pihole_url,
-        sni_host=args.sni_host,
-        ca_cert=ca_cert,
-        insecure=args.insecure,
-    )
-
-    auth = client.request_json("POST", "/api/auth", body={"password": args.password})
-    session = auth.get("session") if isinstance(auth.get("session"), dict) else {}
-    sid = session.get("sid") or auth.get("sid")
-    if not sid:
-        print("ERROR: Pi-hole API authentication failed (no session SID returned).", file=sys.stderr)
-        return 1
-
-    clients_hist_raw: dict[str, Any] | None = None
-    upstreams_raw: dict[str, Any] | None = None
-    system_raw: dict[str, Any] | None = None
-    version_raw: dict[str, Any] | None = None
-    try:
-        hdrs = {"X-FTL-SID": str(sid)}
-        summary_raw = client.request_json("GET", "/api/stats/summary", headers=hdrs)
-        history_raw = client.request_json("GET", "/api/history", headers=hdrs)
-        for endpoint, target in (
-            ("/api/history/clients", "clients"),
-            ("/api/stats/upstreams", "upstreams"),
-            ("/api/info/system", "system"),
-            ("/api/info/version", "version"),
-        ):
-            try:
-                res_obj = client.request_json("GET", endpoint, headers=hdrs)
-                if target == "clients":
-                    clients_hist_raw = res_obj
-                elif target == "upstreams":
-                    upstreams_raw = res_obj
-                elif target == "version":
-                    version_raw = res_obj
-                else:
-                    system_raw = res_obj
-            except Exception:
-                pass
-    finally:
+    scrape_meta: dict[str, Any] = {"rotations": 0, "optional_errors": [], "logged_out_sessions": 0}
+    if args.input_fixture:
         try:
-            client.request_json("DELETE", "/api/auth", headers={"X-FTL-SID": str(sid)})
-        except Exception:
-            pass
+            with open(args.input_fixture, "r", encoding="utf-8") as fh:
+                fx = json.load(fh)
+            if not isinstance(fx, dict):
+                raise ValueError("Fixture root must be a JSON object")
+        except Exception as exc:
+            msg = f"ERROR: Failed to read --input-fixture {args.input_fixture!r}: {exc}"
+            if args.json_out:
+                print(json.dumps({"ok": False, "error": msg}))
+            else:
+                print(msg, file=sys.stderr)
+            return 2
+        summary_raw = fx.get("summary") if isinstance(fx.get("summary"), dict) else {}
+        history_raw = fx.get("history") if isinstance(fx.get("history"), dict) else {}
+        clients_hist_raw = fx.get("clients_history") if isinstance(fx.get("clients_history"), dict) else None
+        upstreams_raw = fx.get("upstreams") if isinstance(fx.get("upstreams"), dict) else None
+        system_raw = fx.get("system") if isinstance(fx.get("system"), dict) else None
+        version_raw = fx.get("version") if isinstance(fx.get("version"), dict) else None
+        node_health = (
+            fx["node_health"]
+            if isinstance(fx.get("node_health"), dict)
+            else collect_node_health(system_raw=system_raw, ftl_api_ok=True, doh_container=args.doh_container)
+        )
+    else:
+        if not args.password:
+            msg = "ERROR: PIHOLE_PASSWORD (or --password) is required."
+            if args.json_out:
+                print(json.dumps({"ok": False, "error": msg}))
+            else:
+                print(msg, file=sys.stderr)
+            return 2
+
+        ca_cert = args.ca_cert if (args.ca_cert and os.path.exists(args.ca_cert)) else None
+        client = PiholeLocalClient(
+            base_url=args.pihole_url,
+            sni_host=args.sni_host,
+            ca_cert=ca_cert,
+            insecure=args.insecure,
+        )
+        try:
+            (
+                summary_raw,
+                history_raw,
+                clients_hist_raw,
+                upstreams_raw,
+                system_raw,
+                version_raw,
+                scrape_meta,
+            ) = scrape_pihole_metrics(client, args.password)
+        except Exception as exc:
+            msg = f"ERROR: {exc}"
+            if args.json_out:
+                print(json.dumps({"ok": False, "error": msg}))
+            else:
+                print(msg, file=sys.stderr)
+            return 1
+        node_health = collect_node_health(system_raw=system_raw, ftl_api_ok=True, doh_container=args.doh_container)
 
     snapshot = build_sanitized_snapshot(
         summary_raw,
         history_raw,
-        collect_node_health(system_raw=system_raw, ftl_api_ok=True, doh_container=args.doh_container),
+        node_health,
         clients_hist_raw=clients_hist_raw,
         upstreams_raw=upstreams_raw,
         version_raw=version_raw,
         node_id=args.node_id,
     )
+    snapshot, compacted_bytes = compact_snapshot(snapshot)
+
+    if args.dry_run:
+        dry_report = {
+            "ok": True,
+            "dry_run": True,
+            "version": VERSION,
+            "node_id": snapshot["node_id"],
+            "payload_bytes": len(compacted_bytes),
+            "within_worker_limit": len(compacted_bytes) <= 98304,
+            "zero_strings_verified": True,
+            "buckets": len(snapshot["history"]),
+            "client_vectors": len(snapshot["clients_history"]),
+            "summary_total": snapshot["summary"]["total"],
+            "summary_blocked": snapshot["summary"]["blocked"],
+            "session_rotations": scrape_meta.get("rotations", 0),
+            "push_skipped": True,
+            "output_file_skipped": bool(args.output_file),
+            "snapshot": snapshot if args.print_json else None,
+        }
+        if not args.print_json:
+            dry_report.pop("snapshot", None)
+        if args.json_out or args.print_json:
+            print(json.dumps(dry_report if args.json_out else snapshot, indent=2))
+        else:
+            print(
+                f"Dry-run OK (v{VERSION}): node={snapshot['node_id']} total={snapshot['summary']['total']} "
+                f"blocked={snapshot['summary']['blocked']} buckets={len(snapshot['history'])} "
+                f"payload={len(compacted_bytes)}B (push skipped)"
+            )
+        return 0
 
     if args.output_file:
-        tmp_path = f"{args.output_file}.tmp"
-        with open(tmp_path, "w", encoding="utf-8") as fh:
-            json.dump(snapshot, fh, separators=(",", ":"))
-        os.replace(tmp_path, args.output_file)
+        tmp_path = f"{args.output_file}.tmp.{os.getpid()}"
+        try:
+            with open(tmp_path, "wb") as fh:
+                fh.write(compacted_bytes)
+            os.replace(tmp_path, args.output_file)
+        except Exception:
+            try:
+                if os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
 
-    if args.print_json:
+    if args.print_json or args.json_out:
         print(json.dumps(snapshot, indent=2))
 
     if args.push_url:
         if not args.push_token:
-            print("ERROR: EDGE_PUSH_TOKEN (or --push-token) is required when --push-url is set.", file=sys.stderr)
+            msg = "ERROR: EDGE_PUSH_TOKEN (or --push-token) is required when --push-url is set."
+            if args.json_out:
+                print(json.dumps({"ok": False, "error": msg}))
+            else:
+                print(msg, file=sys.stderr)
             return 2
-        res = push_to_edge(args.push_url, args.push_token, snapshot)
-        if not args.print_json:
+        try:
+            res = push_to_edge(args.push_url, args.push_token, snapshot)
+        except Exception as exc:
+            msg = f"ERROR: Edge push failed: {exc}"
+            if args.json_out:
+                print(json.dumps({"ok": False, "error": msg}))
+            else:
+                print(msg, file=sys.stderr)
+            return 1
+        if not (args.print_json or args.json_out):
             print(
                 f"Pushed sanitized snapshot: total={snapshot['summary']['total']} "
                 f"blocked={snapshot['summary']['blocked']} buckets={len(snapshot['history'])} -> {res}"

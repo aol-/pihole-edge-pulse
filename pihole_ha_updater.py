@@ -18,8 +18,11 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import ipaddress
+import json
 import os
 import random
+import re
 import shutil
 import socket
 import struct
@@ -30,14 +33,17 @@ import time
 from pathlib import Path
 from typing import Any
 
-VERSION = "1.4.1"
+VERSION = "1.5.0"
 
 
 def build_dns_query(qname: str, txid: int) -> bytes:
     """Encode a minimal RFC 1035 A/IN recursive DNS query packet."""
+    clean = (qname or "").strip().strip(".")
+    if not clean or len(clean) > 253:
+        raise ValueError(f"Invalid DNS qname: {qname!r}")
     header = struct.pack("!HHHHHH", txid & 0xFFFF, 0x0100, 1, 0, 0, 0)
     labels = []
-    for part in qname.strip(".").split("."):
+    for part in clean.split("."):
         raw = part.encode("ascii")
         if not raw or len(raw) > 63:
             raise ValueError(f"Invalid DNS label: {part!r}")
@@ -67,10 +73,11 @@ def probe_dns_udp(
     """Send a UDP DNS A query and verify NOERROR with >= 1 answer record."""
     if not host:
         return False
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
     for attempt in range(max(1, retries)):
         txid = random.randint(1, 65535)
         pkt = build_dns_query(qname, txid)
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock = socket.socket(family, socket.SOCK_DGRAM)
         sock.settimeout(timeout)
         try:
             sock.sendto(pkt, (host, int(port)))
@@ -117,6 +124,19 @@ def pending_native_updates(ver_map: dict[str, str]) -> list[str]:
     return pending
 
 
+_CRON_FIELD_RE = re.compile(r"^[0-9*/,-]+$")
+
+
+def validate_cron_spec(spec: str) -> str:
+    """Validate a strict 5-field numeric cron schedule, rejecting newlines and shell metacharacters."""
+    if not isinstance(spec, str) or any(ch in spec for ch in ("\n", "\r", "\x00")):
+        raise ValueError(f"Invalid cron schedule (control/newline characters): {spec!r}")
+    fields = spec.strip().split()
+    if len(fields) != 5 or not all(_CRON_FIELD_RE.fullmatch(f) for f in fields):
+        raise ValueError(f"Invalid 5-field cron schedule (allowed chars 0-9*/,-): {spec!r}")
+    return " ".join(fields)
+
+
 def ensure_daily_gravity_cron(
     cron_path: str,
     spec: str = "49 3 * * *",
@@ -126,6 +146,7 @@ def ensure_daily_gravity_cron(
     Maintain a dedicated daily Gravity cron file that survives `pihole -up`,
     and comment out any active `pihole updateGravity` line inside `/etc/cron.d/pihole`.
     """
+    spec = validate_cron_spec(spec)
     changed = False
     daily_content = (
         "# Managed by pihole-ha-updater — persists daily Gravity updates across `pihole -up`\n"
@@ -137,10 +158,17 @@ def ensure_daily_gravity_cron(
     target = Path(cron_path)
     if not target.exists() or target.read_text(encoding="utf-8") != daily_content:
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(".tmp")
-        tmp.write_text(daily_content, encoding="utf-8")
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, target)
+        tmp = target.parent / f".{target.name}.tmp.{os.getpid()}"
+        try:
+            tmp.write_text(daily_content, encoding="utf-8")
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, target)
+        except Exception:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
         changed = True
 
     pcron = Path(pihole_cron)
@@ -156,10 +184,17 @@ def ensure_daily_gravity_cron(
             else:
                 new_lines.append(line)
         if pcron_dirty:
-            tmp = pcron.with_suffix(".tmp")
-            tmp.write_text("".join(new_lines), encoding="utf-8")
-            os.chmod(tmp, 0o644)
-            os.replace(tmp, pcron)
+            tmp = pcron.parent / f".{pcron.name}.tmp.{os.getpid()}"
+            try:
+                tmp.write_text("".join(new_lines), encoding="utf-8")
+                os.chmod(tmp, 0o644)
+                os.replace(tmp, pcron)
+            except Exception:
+                try:
+                    tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
             changed = True
     return changed
 
@@ -237,11 +272,19 @@ def _docker_tag_image_id(tag: str) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+def _resolve_compose_file(compose_dir: Path) -> Path | None:
+    for name in ("compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"):
+        candidate = compose_dir / name
+        if candidate.exists():
+            return candidate
+    return None
+
+
 def run_docker_mode(args: argparse.Namespace) -> int:
     compose_dir = Path(args.compose_dir)
-    compose_file = compose_dir / "compose.yaml"
-    if not compose_file.exists():
-        print(f"ERROR: Compose file not found: {compose_file}", file=sys.stderr)
+    compose_file = _resolve_compose_file(compose_dir)
+    if compose_file is None:
+        print(f"ERROR: Compose file not found in: {compose_dir}", file=sys.stderr)
         return 2
 
     containers = [c for c in (args.doh_container, args.pihole_container, args.nebula_container) if c]
@@ -345,19 +388,23 @@ def _docker_rollback(compose_base: list[str], changed: list[tuple[str, str, str,
 
 
 def run_native_mode(args: argparse.Namespace) -> int:
-    # Refresh /etc/pihole/versions as unprivileged pihole user (GHSA-xch2-4qxw-g5vj safe)
-    if shutil.which("runuser"):
-        _run(["runuser", "-u", "pihole", "--", "/usr/local/bin/pihole", "updatechecker"], timeout=45)
-    else:
-        _run(["/usr/local/bin/pihole", "updatechecker"], timeout=45)
+    pihole_cron = getattr(args, "pihole_cron", "/etc/cron.d/pihole")
+    versions_file = Path(getattr(args, "versions_file", "/etc/pihole/versions"))
+    toml_path = Path(getattr(args, "pihole_toml", "/etc/pihole/pihole.toml"))
 
-    # Always enforce persistent daily Gravity cron snippet
-    if ensure_daily_gravity_cron(args.daily_gravity_cron, args.daily_gravity_spec):
-        print(f"Synced daily Gravity cron at {args.daily_gravity_cron}.")
+    if not args.dry_run:
+        # Refresh /etc/pihole/versions as unprivileged pihole user (GHSA-xch2-4qxw-g5vj safe)
+        if shutil.which("runuser"):
+            _run(["runuser", "-u", "pihole", "--", "/usr/local/bin/pihole", "updatechecker"], timeout=45)
+        else:
+            _run(["/usr/local/bin/pihole", "updatechecker"], timeout=45)
 
-    versions_file = Path("/etc/pihole/versions")
+        # Always enforce persistent daily Gravity cron snippet
+        if ensure_daily_gravity_cron(args.daily_gravity_cron, args.daily_gravity_spec, pihole_cron=pihole_cron):
+            print(f"Synced daily Gravity cron at {args.daily_gravity_cron}.")
+
     if not versions_file.exists():
-        print("ERROR: /etc/pihole/versions not found.", file=sys.stderr)
+        print(f"ERROR: {versions_file} not found.", file=sys.stderr)
         return 1
 
     ver_map = parse_versions_file(versions_file.read_text(encoding="utf-8"))
@@ -378,9 +425,8 @@ def run_native_mode(args: argparse.Namespace) -> int:
         return 0
 
     # Backup pihole.toml before upgrade
-    toml_path = Path("/etc/pihole/pihole.toml")
     if toml_path.exists():
-        shutil.copy2(toml_path, Path("/etc/pihole/pihole.toml.pre-autoupdate.bak"))
+        shutil.copy2(toml_path, toml_path.with_name(toml_path.name + ".pre-autoupdate.bak"))
 
     env = os.environ.copy()
     env["DEBIAN_FRONTEND"] = "noninteractive"
@@ -391,7 +437,7 @@ def run_native_mode(args: argparse.Namespace) -> int:
         return up.returncode
 
     # Re-enforce daily Gravity cron because basic-install.sh overwrites /etc/cron.d/pihole
-    ensure_daily_gravity_cron(args.daily_gravity_cron, args.daily_gravity_spec)
+    ensure_daily_gravity_cron(args.daily_gravity_cron, args.daily_gravity_spec, pihole_cron=pihole_cron)
 
     if shutil.which("runuser"):
         _run(["runuser", "-u", "pihole", "--", "/usr/local/bin/pihole", "updatechecker"], timeout=45)
@@ -472,11 +518,96 @@ def run_selftest() -> int:
     return 0
 
 
-def main() -> int:
+def _parse_port_opt(raw: Any) -> tuple[int | None, str | None]:
+    s = str(raw if raw is not None else "").strip()
+    try:
+        n = int(s)
+    except (TypeError, ValueError):
+        return None, f"must be an integer (got {raw!r})"
+    if n < 1 or n > 65535:
+        return None, f"port {n} out of range 1..65535"
+    return n, None
+
+
+def run_doctor(args: argparse.Namespace) -> int:
+    """Run read-only HA updater diagnostics (never modifies cron/files or sends live network packets)."""
+    checks: list[dict[str, Any]] = []
+
+    def add_check(name: str, status: str, detail: str) -> None:
+        checks.append({"check": name, "status": status, "detail": detail})
+
+    mode_str = str(args.mode or "").strip()
+    if mode_str in ("native", "docker"):
+        add_check("mode", "ok", f"mode={mode_str}")
+    elif mode_str:
+        add_check("mode", "error", f"invalid mode {mode_str!r} (expected 'native' or 'docker')")
+    else:
+        add_check("mode", "warn", "unset (specify --mode native|docker or HA_UPDATER_MODE)")
+
+    port_val, port_err = _parse_port_opt(args.peer_dns_port)
+    if args.peer_dns_ip:
+        try:
+            ipaddress.ip_address(args.peer_dns_ip)
+            add_check("peer_dns_ip", "ok", f"valid peer IP ({args.peer_dns_ip}:{port_val or args.peer_dns_port})")
+        except ValueError:
+            add_check("peer_dns_ip", "error", f"invalid IP address: {args.peer_dns_ip!r}")
+    else:
+        add_check("peer_dns_ip", "warn", "unset (HA peer gate disabled)")
+
+    if port_val is not None:
+        add_check("peer_dns_port", "ok", f"port={port_val}")
+    else:
+        add_check("peer_dns_port", "error", f"invalid PEER_DNS_PORT/--peer-dns-port: {port_err}")
+
+    try:
+        build_dns_query(args.dns_test_domain, 0x1234)
+        add_check("dns_test_domain", "ok", f"RFC 1035 query encoding valid for {args.dns_test_domain}")
+    except ValueError as exc:
+        add_check("dns_test_domain", "error", str(exc))
+
+    try:
+        clean_spec = validate_cron_spec(args.daily_gravity_spec or "")
+        add_check("daily_gravity_spec", "ok", f"5-field cron schedule ({clean_spec})")
+    except ValueError as exc:
+        add_check("daily_gravity_spec", "error", str(exc))
+
+    lock_parent = Path(args.lock_file).parent
+    lock_writable = lock_parent.exists() and os.access(lock_parent, os.W_OK)
+    add_check("lock_dir", "ok" if lock_writable else "warn", f"{lock_parent} ({'writable' if lock_writable else 'not writable by current user'})")
+
+    if mode_str == "native":
+        vf = Path(args.versions_file)
+        add_check("versions_file", "ok" if vf.exists() else "warn", f"{vf} ({'found' if vf.exists() else 'missing'})")
+        add_check("pihole_cli", "ok" if shutil.which("pihole") else "warn", shutil.which("pihole") or "not on PATH")
+    elif mode_str == "docker":
+        cfile = _resolve_compose_file(Path(args.compose_dir))
+        add_check("compose_file", "ok" if cfile else "warn", str(cfile) if cfile else f"not found in {args.compose_dir}")
+        add_check("docker_cli", "ok" if shutil.which("docker") else "warn", shutil.which("docker") or "not installed")
+
+    has_errors = any(c["status"] == "error" for c in checks)
+    has_warnings = any(c["status"] == "warn" for c in checks)
+    overall = "error" if has_errors else ("warn" if has_warnings else "ok")
+    report = {
+        "tool": "pihole-ha-updater",
+        "version": VERSION,
+        "status": overall,
+        "ok": not has_errors,
+        "checks": checks,
+    }
+    if getattr(args, "json_out", False):
+        print(json.dumps(report, indent=2))
+    else:
+        print(f"pihole-ha-updater v{VERSION} doctor: {overall.upper()}")
+        for c in checks:
+            print(f"  [{c['status'].upper():5s}] {c['check']}: {c['detail']}")
+    return 1 if has_errors else 0
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Staggered, peer-gated HA auto-updater for Pi-hole v6.")
-    parser.add_argument("--mode", choices=("native", "docker"), default=os.environ.get("HA_UPDATER_MODE", ""))
+    parser.add_argument("--mode", default=os.environ.get("HA_UPDATER_MODE", ""))
     parser.add_argument("--peer-dns-ip", default=os.environ.get("PEER_DNS_IP", ""))
-    parser.add_argument("--peer-dns-port", type=int, default=int(os.environ.get("PEER_DNS_PORT", "53") or "53"))
+    parser.add_argument("--peer-dns-port", default=(os.environ.get("PEER_DNS_PORT") or "53"))
     parser.add_argument("--dns-test-domain", default=os.environ.get("DNS_TEST_DOMAIN", "cloudflare.com"))
     parser.add_argument("--skip-peer-check", action="store_true", default=os.environ.get("SKIP_PEER_CHECK", "") == "1")
     parser.add_argument("--lock-file", default=os.environ.get("HA_UPDATER_LOCK", "/run/pihole-ha-updater.lock"))
@@ -484,6 +615,9 @@ def main() -> int:
     parser.add_argument("--pihole-container", default=os.environ.get("PIHOLE_CONTAINER", "pihole"))
     parser.add_argument("--doh-container", default=os.environ.get("PIHOLE_DOH_CONTAINER", "pihole-doh"))
     parser.add_argument("--nebula-container", default=os.environ.get("NEBULA_SYNC_CONTAINER", "nebula-sync"))
+    parser.add_argument("--versions-file", default=os.environ.get("PIHOLE_VERSIONS_FILE", "/etc/pihole/versions"))
+    parser.add_argument("--pihole-cron", default=os.environ.get("PIHOLE_CRON_FILE", "/etc/cron.d/pihole"))
+    parser.add_argument("--pihole-toml", default=os.environ.get("PIHOLE_TOML_FILE", "/etc/pihole/pihole.toml"))
     parser.add_argument("--daily-gravity-cron", default=os.environ.get("DAILY_GRAVITY_CRON", "/etc/cron.d/pihole-gravity-daily"))
     parser.add_argument("--daily-gravity-spec", default=os.environ.get("DAILY_GRAVITY_SPEC", "49 3 * * *"))
     parser.add_argument(
@@ -493,18 +627,44 @@ def main() -> int:
         default=os.environ.get("TRIGGER_EDGE_PULSE", "1") != "0",
     )
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--doctor", action="store_true", help="Run read-only configuration diagnostics and exit")
+    parser.add_argument("--json", dest="json_out", action="store_true", help="Format --doctor output as JSON")
     parser.add_argument("--selftest", action="store_true")
     parser.add_argument("--version", action="version", version=f"pihole-ha-updater {VERSION}")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.selftest:
         return run_selftest()
+
+    if args.doctor:
+        return run_doctor(args)
 
     if args.mode not in ("native", "docker"):
         print("ERROR: --mode (or HA_UPDATER_MODE) must be 'native' or 'docker'.", file=sys.stderr)
         return 2
 
-    lock_fd = open(args.lock_file, "w", encoding="utf-8")
+    port_val, port_err = _parse_port_opt(args.peer_dns_port)
+    if port_val is None:
+        print(f"ERROR: Invalid --peer-dns-port / PEER_DNS_PORT: {port_err}", file=sys.stderr)
+        return 2
+    args.peer_dns_port = port_val
+
+    try:
+        args.daily_gravity_spec = validate_cron_spec(args.daily_gravity_spec)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    lock_path = args.lock_file
+    try:
+        lock_fd = open(lock_path, "w", encoding="utf-8")
+    except OSError as exc:
+        if args.dry_run and lock_path == "/run/pihole-ha-updater.lock":
+            fallback_lock = os.path.join(tempfile.gettempdir(), "pihole-ha-updater.dryrun.lock")
+            lock_fd = open(fallback_lock, "w", encoding="utf-8")
+        else:
+            print(f"ERROR: Unable to open lock file {lock_path}: {exc}", file=sys.stderr)
+            return 1
     try:
         try:
             fcntl.flock(lock_fd.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)

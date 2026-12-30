@@ -38,11 +38,15 @@ Keep dual Pi-hole v6 installations automatically updated without risking simulta
 
 ## Quick Start
 
-### 1. Run Self-Tests
+### 1. Run Self-Tests, Diagnostics & Unit Tests
 
 ```bash
 python3 pihole_edge_pulse.py --selftest
+python3 pihole_edge_pulse.py --doctor --json
+python3 pihole_edge_pulse.py --dry-run --json --pihole-url http://127.0.0.1 --password "$PIHOLE_PASSWORD"
 python3 pihole_ha_updater.py --selftest
+python3 pihole_ha_updater.py --doctor --json
+python3 -m unittest discover -s tests -v
 ```
 
 ### 2. Deploy Cloudflare Worker + KV

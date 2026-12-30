@@ -307,10 +307,12 @@ export default {
         if (hit) return hit;
       }
 
-      const rawNodes = await Promise.all([
-        env.YUUP_SINKHOLE_KV.get("telemetry_node_1"),
-        env.YUUP_SINKHOLE_KV.get("telemetry_node_2"),
-      ]);
+      const maxNodes = Math.max(1, Math.min(4, Number(env.MAX_NODES || 2) || 2));
+      const kvReads = [];
+      for (let nid = 1; nid <= maxNodes; nid++) {
+        kvReads.push(env.YUUP_SINKHOLE_KV.get(`telemetry_node_${nid}`));
+      }
+      const rawNodes = await Promise.all(kvReads);
       const presentNodes = [];
       for (const rawNode of rawNodes) {
         if (!rawNode) continue;
@@ -404,3 +406,5 @@ export default {
     });
   },
 };
+
+export { timingSafeEqualStr, sanitizePayload, mergeNodeSnapshots, normBucketTs };
